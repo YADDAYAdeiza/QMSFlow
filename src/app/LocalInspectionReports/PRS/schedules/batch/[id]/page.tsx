@@ -245,8 +245,18 @@ export default async function PRSBatchWorkspacePage({
     };
   });
 
+  const isBatchApproved =
+    activeBatch.status === prsInspectionWorkflow.statuses.APPROVED ||
+    activeBatch.status === prsInspectionWorkflow.statuses.COMPLETED ||
+    activeBatch.currentPoint ===
+      prsInspectionWorkflow.steps.NOMINATION_DISSEMINATION?.currentPoint;
+
   const isAtPRSReview =
-    activeBatch.currentPoint === prsInspectionWorkflow.steps.PRS_SCHEDULE.currentPoint;
+    !isBatchApproved &&
+    (activeBatch.currentPoint === prsInspectionWorkflow.steps.PRS_SCHEDULE.currentPoint ||
+      activeBatch.currentPoint === prsInspectionWorkflow.steps.PRS_REVIEW.currentPoint ||
+      activeBatch.status === "REWORK_REQUIRED");
+
   const formattedHeaderDate = `${format(parseISO(filterStart), "do MMM yyyy")} TO ${format(
     parseISO(filterEnd),
     "do MMM yyyy"
@@ -321,14 +331,14 @@ export default async function PRSBatchWorkspacePage({
         initialRows={initialRows}
         inspectorPool={inspectorPool}
         formattedHeaderDate={formattedHeaderDate}
-        isApproved={
-          activeBatch.status === "APPROVED" || activeBatch.status === "DG_APPROVAL_PENDING"
-        }
+        isApproved={isBatchApproved}
         userId={userId}
         isReadOnly={!isAtPRSReview}
         isForeign={isForeignBatch}
         hideWorkflowModal={true}
         redirectPath={`/LocalInspectionReports/PRS/schedules/batch/${activeBatch.id}`}
+        enableConflictDetection={true}
+        sheetVariant="prs"
       />
     </main>
   );

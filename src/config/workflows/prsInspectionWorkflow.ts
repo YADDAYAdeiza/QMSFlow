@@ -19,6 +19,7 @@ export const prsInspectionWorkflow = {
     PRS_SCHEDULED: "PRS_SCHEDULED",
     PRS_REVIEW: "PRS_REVIEW",
     DG_APPROVAL_PENDING: "DG_APPROVAL_PENDING",
+    APPROVED: "APPROVED",
     COMPLETED: "COMPLETED",
   },
 
@@ -32,7 +33,8 @@ export const prsInspectionWorkflow = {
       statusLabel: "PRS_SCHEDULED",
       nextStepKey: "PRS_REVIEW",
       prevStepKey: null,
-      description: "Foreign inspection batch received from VMAP Directorate, undergoing PRS processing.",
+      description:
+        "Foreign inspection batch received from VMAP Directorate, undergoing PRS processing.",
     },
 
     PRS_REVIEW: {
@@ -54,9 +56,22 @@ export const prsInspectionWorkflow = {
       role: "Director General",
       currentPoint: "DG Final Clearance",
       statusLabel: "DG_APPROVAL_PENDING",
-      nextStepKey: null,
+      nextStepKey: "NOMINATION_DISSEMINATION",
       prevStepKey: "PRS_REVIEW",
       description: "Final executive approval for foreign travel/inspection schedule.",
+    },
+
+    NOMINATION_DISSEMINATION: {
+      key: "NOMINATION_DISSEMINATION",
+      title: "Nomination Letter Dissemination",
+      division: "PRS",
+      role: "Director PRS",
+      currentPoint: "Nomination Letter Dissemination",
+      statusLabel: "COMPLETED",
+      nextStepKey: null,
+      prevStepKey: "DG_SCHEDULE",
+      description:
+        "DG-approved schedule authorized for PRS nomination letter issuance to nominated staff.",
     },
   } as Record<string, PRSWorkflowStepConfig>,
 };
