@@ -287,7 +287,11 @@ export default async function DivisionalDeputyDirectorScheduleInboxPage({
 
                         {batch.status === inspectionScheduleBatchWorkflow.statuses.REWORK_REQUIRED ? (
                           <Link
-                            href={`/LocalInspectionReports/ddd/schedule-inspection/print?batchId=${batch.id}`}
+                            href={
+                              batch.isForeign
+                                ? `/LocalInspectionReports/ddd/schedule/print?batchId=${batch.id}&foreign=true`
+                                : `/LocalInspectionReports/ddd/schedule/print?batchId=${batch.id}`
+                            }
                             className="px-3 py-1.5 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-md shadow-xs inline-flex items-center gap-1.5 transition-colors"
                           >
                             <Edit3 className="w-3.5 h-3.5" /> Modify & Resubmit

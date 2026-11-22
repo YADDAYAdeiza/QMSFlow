@@ -5,13 +5,19 @@ import React, { useTransition } from "react";
 import { Edit3, Save, AlertCircle, Trash2, Loader2, X } from "lucide-react";
 import RecommendApprovalModal from "@/app/LocalInspectionReports/ddd/schedule/print/RecommendApprovalModal";
 import PrintTrigger from "@/app/LocalInspectionReports/ddd/schedule/print/PrintTrigger";
-import { useBatchScheduleManager, EditableScheduleItem, InspectorPoolItem } from "@/hooks/LocalInspectionReports/useBatchScheduleManager";
+import {
+  useBatchScheduleManager,
+  EditableScheduleItem,
+  InspectorPoolItem,
+} from "@/hooks/LocalInspectionReports/useBatchScheduleManager";
 
 export type { InspectorPoolItem, EditableScheduleItem };
 
 const INSPECTION_PURPOSES = [
   "Pre-Production",
   "Pre-Registration",
+  "Facility Verification",
+  "Foreign GMP Inspection",
   "Warehouse",
   "Cold-chain",
 ];
@@ -30,8 +36,8 @@ interface BatchScheduleEditorProps {
   userId?: string;
   isReadOnly?: boolean;
   isForeign?: boolean;
-  hideWorkflowModal?: boolean; // Hides Divisional Deputy Director RecommendApprovalModal when used in PRS
-  redirectPath?: string;       // Custom redirect path passed down to useBatchScheduleManager
+  hideWorkflowModal?: boolean;
+  redirectPath?: string;
 }
 
 export default function BatchScheduleEditor({
@@ -55,7 +61,6 @@ export default function BatchScheduleEditor({
   const {
     rows,
     isEditMode,
-    hasUnsavedChanges,
     saveError,
     setIsEditMode,
     setSaveError,
@@ -75,6 +80,7 @@ export default function BatchScheduleEditor({
     batchId,
     startDate,
     endDate,
+    isForeign,
     redirectPath,
   });
 
@@ -85,11 +91,12 @@ export default function BatchScheduleEditor({
     <div>
       {/* Action Bar (Screen Only) */}
       <div className="max-w-5xl mx-auto mb-6 p-4 bg-white rounded-lg shadow-md border border-slate-200 flex flex-wrap justify-between items-center gap-4 print:hidden">
-        
         {/* Date Filter */}
         {!isReadOnly ? (
           <form method="GET" className="flex items-center gap-3">
             {batchId && <input type="hidden" name="batchId" value={batchId} />}
+            {isForeign && <input type="hidden" name="foreign" value="true" />}
+            <input type="hidden" name="customRange" value="true" />
             <label className="text-xs font-semibold text-slate-600">
               From:
               <input
@@ -117,7 +124,8 @@ export default function BatchScheduleEditor({
           </form>
         ) : (
           <div className="text-xs font-medium text-slate-500">
-            Viewing Schedule Period: <span className="font-bold text-slate-800">{formattedHeaderDate}</span>
+            Viewing Schedule Period:{" "}
+            <span className="font-bold text-slate-800">{formattedHeaderDate}</span>
           </div>
         )}
 
@@ -126,7 +134,6 @@ export default function BatchScheduleEditor({
           {!isReadOnly && !isApproved && (
             <>
               {!isEditMode ? (
-                // VIEW MODE: Show Edit Button and Workflow Modal (if not hidden)
                 <>
                   <button
                     type="button"
@@ -143,7 +150,9 @@ export default function BatchScheduleEditor({
                     <RecommendApprovalModal
                       batchId={batchId}
                       batchReference={`SCHEDULE-${startDate}`}
-                      title={`Annexure 08 (${startDate} to ${endDate})`}
+                      title={`${
+                        isForeign ? "Foreign GMP / Verification" : "Annexure 08"
+                      } (${startDate} to ${endDate})`}
                       startDate={startDate}
                       endDate={endDate}
                       scheduleIds={currentActiveScheduleIds}
@@ -155,7 +164,6 @@ export default function BatchScheduleEditor({
                   )}
                 </>
               ) : (
-                // EDIT MODE: Force explicit Save & Exit or Cancel.
                 <div className="flex items-center gap-2">
                   <button
                     type="button"
@@ -202,11 +210,15 @@ export default function BatchScheduleEditor({
 
       {/* Official Annexure Sheet */}
       <div className="max-w-5xl mx-auto bg-white p-6 border border-slate-300 shadow-sm print:shadow-none print:border-none print:p-0">
-        
         <div className="border border-black text-xs font-bold flex justify-between divide-x divide-black mb-4">
           <div className="p-1.5 flex-1 text-left">Annexure No. 08</div>
           <div className="p-1.5 flex-1 text-center">SOP Ref No. VMAP-015-01</div>
-          <div className="p-1.5 flex-1 text-right">Title of Annexure: Inspection Schedule</div>
+          <div className="p-1.5 flex-1 text-right">
+            Title:{" "}
+            {isForeign
+              ? "Foreign GMP / Verification Schedule"
+              : "Inspection Schedule"}
+          </div>
         </div>
 
         <div className="text-center my-4 space-y-2">
@@ -218,7 +230,9 @@ export default function BatchScheduleEditor({
             />
           </div>
           <h2 className="text-base font-extrabold tracking-wide uppercase">
-            VMAP INSPECTION SCHEDULE FOR {formattedHeaderDate}
+            {isForeign
+              ? `VMAP FOREIGN GMP / FACILITY VERIFICATION SCHEDULE FOR ${formattedHeaderDate}`
+              : `VMAP INSPECTION SCHEDULE FOR ${formattedHeaderDate}`}
           </h2>
           {!isReadOnly && isEditMode && (
             <p className="text-xs font-semibold text-indigo-700 bg-indigo-50 border border-indigo-200 rounded py-1 max-w-md mx-auto print:hidden">
@@ -232,40 +246,63 @@ export default function BatchScheduleEditor({
           <thead>
             <tr className="border-b border-black text-center font-bold uppercase bg-slate-50 print:bg-transparent">
               <th className="border-r border-black p-2 w-10">S/N</th>
-              <th className="border-r border-black p-2 w-1/4">NAMES AND ADDRESS OF COMPANY</th>
-              <th className="border-r border-black p-2 w-1/5">PURPOSE/TYPES OF INSPECTION</th>
-              <th className="border-r border-black p-2 w-1/3">NAME OF INSPECTORS</th>
-              <th className="border-r border-black p-2 w-32">DATE OF INSPECTION</th>
-              <th className={`p-2 ${!isReadOnly && isEditMode ? "border-r border-black w-24" : "w-24"}`}>
-                DRIVER
+              <th className="border-r border-black p-2 w-1/4">
+                NAMES AND ADDRESS OF COMPANY
+              </th>
+              <th className="border-r border-black p-2 w-1/5">
+                PURPOSE/TYPES OF INSPECTION
+              </th>
+              <th className="border-r border-black p-2 w-1/3">
+                NAME OF INSPECTORS
+              </th>
+              <th className="border-r border-black p-2 w-32">
+                DATE OF INSPECTION
+              </th>
+              <th
+                className={`p-2 ${
+                  !isReadOnly && isEditMode ? "border-r border-black w-24" : "w-24"
+                }`}
+              >
+                {isForeign ? "LOGISTICS / TRANSIT" : "DRIVER"}
               </th>
               {!isReadOnly && isEditMode && (
-                <th className="p-2 w-12 text-center text-red-600 print:hidden">ACTION</th>
+                <th className="p-2 w-12 text-center text-red-600 print:hidden">
+                  ACTION
+                </th>
               )}
             </tr>
           </thead>
           <tbody className="divide-y divide-black">
             {rows.length === 0 ? (
               <tr>
-                <td colSpan={!isReadOnly && isEditMode ? 7 : 6} className="p-8 text-center text-slate-500 italic">
+                <td
+                  colSpan={!isReadOnly && isEditMode ? 7 : 6}
+                  className="p-8 text-center text-slate-500 italic"
+                >
                   No inspection schedules found for the selected date range.
                 </td>
               </tr>
             ) : (
               rows.map((row, index) => (
                 <tr key={row.scheduleId} className="border-b border-black align-top">
-                  <td className="border-r border-black p-2 text-center font-bold">{index + 1}.</td>
-                  
+                  <td className="border-r border-black p-2 text-center font-bold">
+                    {index + 1}.
+                  </td>
+
                   <td className="border-r border-black p-2 uppercase font-semibold">
                     <div>{row.companyName}</div>
-                    <div className="text-[11px] font-normal text-slate-700 mt-1">{row.companyAddress}</div>
+                    <div className="text-[11px] font-normal text-slate-700 mt-1">
+                      {row.companyAddress}
+                    </div>
                   </td>
-                  
+
                   <td className="border-r border-black p-2 uppercase font-medium">
                     {!isReadOnly && isEditMode ? (
                       <select
                         value={row.inspectionType || ""}
-                        onChange={(e) => handleInspectionTypeChange(row.scheduleId, e.target.value)}
+                        onChange={(e) =>
+                          handleInspectionTypeChange(row.scheduleId, e.target.value)
+                        }
                         className="w-full text-xs p-1 border border-slate-300 rounded bg-white font-medium uppercase"
                       >
                         <option value="">-- Select Purpose --</option>
@@ -284,10 +321,14 @@ export default function BatchScheduleEditor({
                     {!isReadOnly && isEditMode ? (
                       <div className="space-y-3 lowercase">
                         <div>
-                          <label className="block text-[10px] font-bold text-slate-700 uppercase">Team Leader:</label>
+                          <label className="block text-[10px] font-bold text-slate-700 uppercase">
+                            Team Leader:
+                          </label>
                           <select
                             value={row.teamLeaderId}
-                            onChange={(e) => handleTeamLeaderChange(row.scheduleId, e.target.value)}
+                            onChange={(e) =>
+                              handleTeamLeaderChange(row.scheduleId, e.target.value)
+                            }
                             className="w-full text-xs p-1 border border-slate-300 rounded bg-white uppercase font-medium"
                           >
                             <option value="">-- Select Team Leader --</option>
@@ -300,16 +341,27 @@ export default function BatchScheduleEditor({
                         </div>
 
                         <div>
-                          <label className="block text-[10px] font-bold text-slate-700 uppercase mb-0.5">Co-Inspectors:</label>
+                          <label className="block text-[10px] font-bold text-slate-700 uppercase mb-0.5">
+                            Co-Inspectors:
+                          </label>
                           <div className="max-h-24 overflow-y-auto border border-slate-200 rounded p-1 space-y-1 bg-slate-50">
                             {inspectorPool
-                              .filter((ins) => ins.id !== row.teamLeaderId && !row.traineeInspectorIds.includes(ins.id))
+                              .filter(
+                                (ins) =>
+                                  ins.id !== row.teamLeaderId &&
+                                  !row.traineeInspectorIds.includes(ins.id)
+                              )
                               .map((ins) => (
-                                <label key={ins.id} className="flex items-center gap-1.5 text-[11px] cursor-pointer">
+                                <label
+                                  key={ins.id}
+                                  className="flex items-center gap-1.5 text-[11px] cursor-pointer"
+                                >
                                   <input
                                     type="checkbox"
                                     checked={row.coInspectorIds.includes(ins.id)}
-                                    onChange={() => handleCoInspectorToggle(row.scheduleId, ins.id)}
+                                    onChange={() =>
+                                      handleCoInspectorToggle(row.scheduleId, ins.id)
+                                    }
                                     className="rounded text-emerald-600"
                                   />
                                   <span>{ins.full_name}</span>
@@ -319,16 +371,27 @@ export default function BatchScheduleEditor({
                         </div>
 
                         <div>
-                          <label className="block text-[10px] font-bold text-slate-700 uppercase mb-0.5">Trainees (Max 2):</label>
+                          <label className="block text-[10px] font-bold text-slate-700 uppercase mb-0.5">
+                            Trainees (Max 2):
+                          </label>
                           <div className="max-h-24 overflow-y-auto border border-slate-200 rounded p-1 space-y-1 bg-slate-50">
                             {inspectorPool
-                              .filter((ins) => ins.id !== row.teamLeaderId && !row.coInspectorIds.includes(ins.id))
+                              .filter(
+                                (ins) =>
+                                  ins.id !== row.teamLeaderId &&
+                                  !row.coInspectorIds.includes(ins.id)
+                              )
                               .map((ins) => (
-                                <label key={ins.id} className="flex items-center gap-1.5 text-[11px] cursor-pointer">
+                                <label
+                                  key={ins.id}
+                                  className="flex items-center gap-1.5 text-[11px] cursor-pointer"
+                                >
                                   <input
                                     type="checkbox"
                                     checked={row.traineeInspectorIds.includes(ins.id)}
-                                    onChange={() => handleTraineeToggle(row.scheduleId, ins.id)}
+                                    onChange={() =>
+                                      handleTraineeToggle(row.scheduleId, ins.id)
+                                    }
                                     className="rounded text-amber-600"
                                   />
                                   <span>{ins.full_name}</span>
@@ -342,19 +405,31 @@ export default function BatchScheduleEditor({
                         {row.teamLeaderId && (
                           <div className="font-semibold flex justify-between items-center pr-1">
                             <span>{getInspectorName(row.teamLeaderId)}</span>
-                            <span className="text-[10px] font-normal text-slate-600 lowercase italic">(TL)</span>
+                            <span className="text-[10px] font-normal text-slate-600 lowercase italic">
+                              (TL)
+                            </span>
                           </div>
                         )}
                         {row.coInspectorIds.map((id) => (
-                          <div key={id} className="font-semibold flex justify-between items-center pr-1">
+                          <div
+                            key={id}
+                            className="font-semibold flex justify-between items-center pr-1"
+                          >
                             <span>{getInspectorName(id)}</span>
-                            <span className="text-[10px] font-normal text-slate-600 lowercase italic">(Co-Inspector)</span>
+                            <span className="text-[10px] font-normal text-slate-600 lowercase italic">
+                              (Co-Inspector)
+                            </span>
                           </div>
                         ))}
                         {row.traineeInspectorIds.map((id) => (
-                          <div key={id} className="font-semibold flex justify-between items-center pr-1">
+                          <div
+                            key={id}
+                            className="font-semibold flex justify-between items-center pr-1"
+                          >
                             <span>{getInspectorName(id)}</span>
-                            <span className="text-[10px] font-normal text-slate-600 lowercase italic">(Trainee)</span>
+                            <span className="text-[10px] font-normal text-slate-600 lowercase italic">
+                              (Trainee)
+                            </span>
                           </div>
                         ))}
                         {!row.teamLeaderId && row.coInspectorIds.length === 0 && (
@@ -369,7 +444,9 @@ export default function BatchScheduleEditor({
                       <input
                         type="date"
                         value={row.scheduledDate}
-                        onChange={(e) => handleDateChange(row.scheduleId, e.target.value)}
+                        onChange={(e) =>
+                          handleDateChange(row.scheduleId, e.target.value)
+                        }
                         className="w-full text-xs p-1 border border-slate-300 rounded font-sans"
                       />
                     ) : (
@@ -377,17 +454,23 @@ export default function BatchScheduleEditor({
                     )}
                   </td>
 
-                  <td className={`p-2 text-center font-semibold uppercase ${!isReadOnly && isEditMode ? "border-r border-black" : ""}`}>
+                  <td
+                    className={`p-2 text-center font-semibold uppercase ${
+                      !isReadOnly && isEditMode ? "border-r border-black" : ""
+                    }`}
+                  >
                     {!isReadOnly && isEditMode ? (
                       <input
                         type="text"
                         value={row.driver || ""}
-                        onChange={(e) => handleDriverChange(row.scheduleId, e.target.value)}
-                        placeholder="Driver Name"
+                        onChange={(e) =>
+                          handleDriverChange(row.scheduleId, e.target.value)
+                        }
+                        placeholder={isForeign ? "Transit / Shuttle" : "Driver Name"}
                         className="w-full text-xs p-1 border border-slate-300 rounded font-sans uppercase"
                       />
                     ) : (
-                      row.driver || "DAN BABA"
+                      row.driver || (isForeign ? "FLIGHT / SHUTTLE" : "DAN BABA")
                     )}
                   </td>
 
@@ -444,7 +527,6 @@ export default function BatchScheduleEditor({
             <p className="text-[11px] font-normal">Director (VMAP)</p>
           </div>
         </div>
-
       </div>
     </div>
   );

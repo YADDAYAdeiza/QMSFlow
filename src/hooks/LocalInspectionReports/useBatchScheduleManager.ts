@@ -29,7 +29,8 @@ interface UseBatchScheduleManagerProps {
   batchId?: string;
   startDate: string;
   endDate: string;
-  redirectPath?: string; // <-- NEW: Optional custom redirect path after saving
+  isForeign?: boolean;
+  redirectPath?: string;
 }
 
 export function useBatchScheduleManager({
@@ -38,6 +39,7 @@ export function useBatchScheduleManager({
   batchId,
   startDate,
   endDate,
+  isForeign = false,
   redirectPath,
 }: UseBatchScheduleManagerProps) {
   const router = useRouter();
@@ -171,6 +173,7 @@ export function useBatchScheduleManager({
         batchId,
         startDate,
         endDate,
+        isForeign: Boolean(isForeign),
         activeScheduleIds,
         updates,
       };
@@ -184,13 +187,15 @@ export function useBatchScheduleManager({
       const data = await res.json();
       if (!data.success) throw new Error(data.error || "Failed to update schedules.");
 
+      const resolvedBatchId = data.batchId || batchId;
       setIsEditMode(false);
       setHasUnsavedChanges(false);
 
-      // Use custom redirectPath if provided, otherwise default to Divisional Deputy Director route
       const targetUrl =
         redirectPath ||
-        `/LocalInspectionReports/ddd/schedule-inspection/print?batchId=${batchId}&startDate=${startDate}&endDate=${endDate}`;
+        `/LocalInspectionReports/ddd/schedule/print?batchId=${resolvedBatchId}&startDate=${startDate}&endDate=${endDate}${
+          isForeign ? "&foreign=true" : ""
+        }`;
 
       router.push(targetUrl);
       router.refresh();

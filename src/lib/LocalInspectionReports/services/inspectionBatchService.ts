@@ -42,21 +42,50 @@ export async function processInspectionBatch({
   isForeign = false,
   userId,
 }: ProcessBatchParams) {
+  let targetBatchId = batchId;
+  let resolvedIsForeign = Boolean(isForeign);
+  const draftStep = inspectionScheduleBatchWorkflow.steps.DDD_SCHEDULE_ROUTING;
+  const pendingStep = inspectionScheduleBatchWorkflow.steps.INSPECTION_PENDING;
+  const now = new Date();
+
+  // Auto-detect foreign status from linked applications/facilities if not already explicitly true
+  if (!resolvedIsForeign && updates.length > 0) {
+    const appIdsFromUpdates = updates.map((u) => u.applicationId).filter(Boolean);
+    if (appIdsFromUpdates.length > 0) {
+      const linkedApps = await db
+        .select({
+          type: applications.type,
+          foreignFactoryId: applications.foreignFactoryId,
+          facilityCountry: facilities.country,
+        })
+        .from(applications)
+        .leftJoin(facilities, eq(applications.facilityId, facilities.id))
+        .where(inArray(applications.id, appIdsFromUpdates));
+
+      resolvedIsForeign = linkedApps.some((app) => {
+        const typeLower = (app.type || "").toLowerCase();
+        const countryLower = (app.facilityCountry || "").trim().toLowerCase();
+        return (
+          app.foreignFactoryId !== null ||
+          typeLower.includes("foreign") ||
+          typeLower.includes("facility verification") ||
+          typeLower.includes("gmp") ||
+          (countryLower !== "" && countryLower !== "nigeria")
+        );
+      });
+    }
+  }
+
   // ⚙️ LOG WHAT ENTERS THE SERVICE LAYER
   console.log("⚙️ PROCESSING INSPECTION BATCH IN SERVICE:", {
     batchId,
     startDate,
     endDate,
-    isForeign,
+    isForeign: resolvedIsForeign,
     activeScheduleIdsCount: activeScheduleIds.length,
     updatesCount: updates.length,
     updatesPayload: updates,
   });
-
-  let targetBatchId = batchId;
-  const draftStep = inspectionScheduleBatchWorkflow.steps.DDD_SCHEDULE_ROUTING;
-  const pendingStep = inspectionScheduleBatchWorkflow.steps.INSPECTION_PENDING;
-  const now = new Date();
 
   // Dynamically compute the date span based on active updates if available
   const allScheduledDates = updates.map((u) => u.scheduledDate).filter(Boolean);
@@ -90,19 +119,20 @@ export async function processInspectionBatch({
 
     if (!targetBatchId) {
       const [existingBatch] = await db
-        .select({ id: scheduleBatches.id })
+        .select({ id: scheduleBatches.id, isForeign: scheduleBatches.isForeign })
         .from(scheduleBatches)
         .where(
           and(
             eq(scheduleBatches.startDate, startDate),
             eq(scheduleBatches.endDate, endDate),
-            eq(scheduleBatches.isForeign, isForeign)
+            eq(scheduleBatches.isForeign, resolvedIsForeign)
           )
         )
         .limit(1);
 
       if (existingBatch) {
         targetBatchId = existingBatch.id;
+        resolvedIsForeign = Boolean(existingBatch.isForeign || resolvedIsForeign);
       }
     }
 
@@ -112,12 +142,12 @@ export async function processInspectionBatch({
         .insert(scheduleBatches)
         .values({
           batchReference: uniqueReference,
-          title: `${isForeign ? "GMP Foreign" : "VMAP"} Inspection Schedule (${calculatedStartDate} to ${calculatedEndDate})`,
+          title: `${resolvedIsForeign ? "GMP Foreign" : "VMAP"} Inspection Schedule (${calculatedStartDate} to ${calculatedEndDate})`,
           startDate: calculatedStartDate,
           endDate: calculatedEndDate,
           status: draftStep.statusLabel,
           currentPoint: draftStep.currentPoint,
-          isForeign: isForeign,
+          isForeign: resolvedIsForeign,
           history: [],
         })
         .returning({ id: scheduleBatches.id });
@@ -125,9 +155,17 @@ export async function processInspectionBatch({
       targetBatchId = newBatch.id;
     }
   } else {
+    const [existingBatch] = await db
+      .select({ isForeign: scheduleBatches.isForeign })
+      .from(scheduleBatches)
+      .where(eq(scheduleBatches.id, targetBatchId))
+      .limit(1);
+
+    resolvedIsForeign = Boolean(existingBatch?.isForeign || resolvedIsForeign);
+
     await db
       .update(scheduleBatches)
-      .set({ isForeign, updatedAt: now })
+      .set({ isForeign: resolvedIsForeign, updatedAt: now })
       .where(eq(scheduleBatches.id, targetBatchId));
   }
 
@@ -289,7 +327,8 @@ export async function processInspectionBatch({
         .set({
           startDate: calculatedStartDate,
           endDate: calculatedEndDate,
-          title: `${isForeign ? "GMP Foreign" : "VMAP"} Inspection Schedule (${calculatedStartDate} to ${calculatedEndDate})`,
+          isForeign: resolvedIsForeign,
+          title: `${resolvedIsForeign ? "GMP Foreign" : "VMAP"} Inspection Schedule (${calculatedStartDate} to ${calculatedEndDate})`,
           updatedAt: now,
         })
         .where(eq(scheduleBatches.id, targetBatchId));

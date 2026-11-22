@@ -11,7 +11,7 @@ import {
   facilities, 
   users 
 } from "@/db/schema";
-import { eq, inArray, notInArray, and, gte, lte, isNull, sql } from "drizzle-orm";
+import { eq, inArray, notInArray, and, isNull, sql } from "drizzle-orm";
 import { inspectionScheduleBatchWorkflow } from "@/config/workflows/inspectionScheduleBatchWorkflow";
 import { sendOversightEmail } from "@/lib/utils/mail";
 
@@ -53,8 +53,33 @@ export async function POST(request: Request) {
         .where(eq(inspectionSchedules.batchId, targetBatchId));
 
       return scheduledItems
-        .map((item) => item.applicationId)
-        .filter((id): id is number => id !== null);
+        .map((item: any) => item.applicationId)
+        .filter((id: any): id is number => id !== null);
+    };
+
+    const detectForeignFromApps = async (tx: any, appIds: number[]) => {
+      if (!appIds.length) return false;
+      const rows = await tx
+        .select({
+          type: applications.type,
+          foreignFactoryId: applications.foreignFactoryId,
+          facilityCountry: facilities.country,
+        })
+        .from(applications)
+        .leftJoin(facilities, eq(applications.facilityId, facilities.id))
+        .where(inArray(applications.id, appIds));
+
+      return rows.some((r: any) => {
+        const typeLower = (r.type || "").toLowerCase();
+        const countryLower = (r.facilityCountry || "").trim().toLowerCase();
+        return (
+          r.foreignFactoryId !== null ||
+          typeLower.includes("foreign") ||
+          typeLower.includes("facility verification") ||
+          typeLower.includes("gmp") ||
+          (countryLower !== "" && countryLower !== "nigeria")
+        );
+      });
     };
 
     const now = new Date();
@@ -84,21 +109,7 @@ export async function POST(request: Request) {
         timestamp: now.toISOString(),
       };
 
-      const resolvedIsForeign = typeof isForeign === "boolean" ? isForeign : !!batch.isForeign;
-
       await db.transaction(async (tx) => {
-        await tx
-          .update(scheduleBatches)
-          .set({
-            status: inspectionScheduleBatchWorkflow.statuses.PENDING_APPROVAL,
-            currentPoint: targetStep.currentPoint,
-            endorsedBy: validUserId,
-            isForeign: resolvedIsForeign,
-            history: [...currentHistory, newHistoryEntry],
-            updatedAt: now,
-          })
-          .where(eq(scheduleBatches.id, batchId));
-
         // Robustly bind schedules using scheduleIds passed from frontend modal
         if (Array.isArray(scheduleIds) && scheduleIds.length > 0) {
           await tx
@@ -123,6 +134,20 @@ export async function POST(request: Request) {
         }
 
         const applicationIds = await getBatchApplicationIds(tx, batch.id);
+        const inferredForeign = await detectForeignFromApps(tx, applicationIds);
+        const resolvedIsForeign = Boolean(batch.isForeign || isForeign || inferredForeign);
+
+        await tx
+          .update(scheduleBatches)
+          .set({
+            status: inspectionScheduleBatchWorkflow.statuses.PENDING_APPROVAL,
+            currentPoint: targetStep.currentPoint,
+            endorsedBy: validUserId,
+            isForeign: resolvedIsForeign,
+            history: [...currentHistory, newHistoryEntry],
+            updatedAt: now,
+          })
+          .where(eq(scheduleBatches.id, batchId));
 
         if (applicationIds.length > 0) {
           await tx
@@ -208,16 +233,10 @@ export async function POST(request: Request) {
     // --- ACTION HANDLER 2: Final Director Approval ---
     if (action === "APPROVE") {
       const currentStep = inspectionScheduleBatchWorkflow.steps.SCHEDULE_DRAFT;
-      const resolvedIsForeign = typeof isForeign === "boolean" ? isForeign : !!batch.isForeign;
-
-      const targetStep = resolvedIsForeign
-        ? inspectionScheduleBatchWorkflow.steps.PRS_SCHEDULE
-        : inspectionScheduleBatchWorkflow.steps.INSPECTION_SCHEDULED;
-
-      const nextAppStep = targetStep;
+      let resolvedIsForeign = Boolean(batch.isForeign || isForeign);
 
       const newHistoryEntry = {
-        action: targetStep.statusLabel,
+        action: "APPROVE",
         actorRole: userRole || "Director",
         actorId: userId || "SYSTEM",
         comments: comments || "Batch approved.",
@@ -227,6 +246,16 @@ export async function POST(request: Request) {
       let inspectorEmails: string[] = [];
 
       await db.transaction(async (tx) => {
+        const applicationIds = await getBatchApplicationIds(tx, batchId);
+        const inferredForeign = await detectForeignFromApps(tx, applicationIds);
+        resolvedIsForeign = Boolean(batch.isForeign || isForeign || inferredForeign);
+
+        const targetStep = resolvedIsForeign
+          ? inspectionScheduleBatchWorkflow.steps.PRS_SCHEDULE
+          : inspectionScheduleBatchWorkflow.steps.INSPECTION_SCHEDULED;
+
+        const nextAppStep = targetStep;
+
         await tx
           .update(scheduleBatches)
           .set({
@@ -234,12 +263,10 @@ export async function POST(request: Request) {
             currentPoint: targetStep.currentPoint,
             approvedBy: validUserId,
             isForeign: resolvedIsForeign,
-            history: [...currentHistory, newHistoryEntry],
+            history: [...currentHistory, { ...newHistoryEntry, action: targetStep.statusLabel }],
             updatedAt: now,
           })
           .where(eq(scheduleBatches.id, batchId));
-
-        const applicationIds = await getBatchApplicationIds(tx, batchId);
 
         // --- Fetch assigned inspectors for this batch to notify them internally ---
         const batchSchedules = await tx
@@ -247,7 +274,7 @@ export async function POST(request: Request) {
           .from(inspectionSchedules)
           .where(eq(inspectionSchedules.batchId, batchId));
 
-        const scheduleIdsList = batchSchedules.map(s => s.scheduleId);
+        const scheduleIdsList = batchSchedules.map((s) => s.scheduleId);
         
         if (scheduleIdsList.length > 0) {
           const assignments = await tx
@@ -255,7 +282,7 @@ export async function POST(request: Request) {
             .from(inspectionTeamAssignments)
             .where(inArray(inspectionTeamAssignments.scheduleId, scheduleIdsList));
 
-          const uniqueInspectorIds = Array.from(new Set(assignments.map(a => a.inspectorId)));
+          const uniqueInspectorIds = Array.from(new Set(assignments.map((a) => a.inspectorId)));
 
           if (uniqueInspectorIds.length > 0) {
             const teamUsers = await tx
@@ -263,10 +290,9 @@ export async function POST(request: Request) {
               .from(users)
               .where(inArray(users.id, uniqueInspectorIds));
 
-            inspectorEmails = teamUsers.map(u => u.email).filter(Boolean) as string[];
+            inspectorEmails = teamUsers.map((u) => u.email).filter(Boolean) as string[];
           }
         }
-        // --------------------------------------------------------------------------
 
         if (applicationIds.length > 0) {
           await tx
@@ -327,7 +353,6 @@ export async function POST(request: Request) {
         }
       });
 
-      // Dispatch external applicant emails
       for (const item of emailDispatchQueue) {
         await sendOversightEmail({
           appNumber: item.appNumber,
@@ -340,7 +365,6 @@ export async function POST(request: Request) {
         });
       }
 
-      // --- Dispatch custom notification emails directly to the inspection team ---
       for (const inspectorEmail of inspectorEmails) {
         try {
           await sendOversightEmail({
@@ -356,7 +380,6 @@ export async function POST(request: Request) {
           console.error(`Failed to notify inspector at ${inspectorEmail}:`, mailErr);
         }
       }
-      // --------------------------------------------------------------------------
 
       return NextResponse.json({
         success: true,
