@@ -46,7 +46,12 @@ export default async function LocalInspectionReportsPage() {
 
   // Access control & dynamic routing checks
   const isDDD = userRecord?.role === "Divisional Deputy Director";
-  const isDirector = userRecord?.role === "Director";
+  const isDirector =
+    userRecord?.role === "Director" ||
+    (typeof userRecord?.role === "string" &&
+      userRecord.role.includes("Director") &&
+      !userRecord.role.includes("Deputy") &&
+      !userRecord.role.includes("Divisional"));
 
   let schedulesHref: string | null = null;
   if (isDDD) {
@@ -118,6 +123,51 @@ export default async function LocalInspectionReportsPage() {
           </div>
         </div>
       </section>
+
+      {/* Director Workspace (Before Module Workspaces) */}
+      {isDirector && (
+        <section className="space-y-3">
+          <div className="flex items-center gap-2">
+            <h2 className="text-xs font-black uppercase tracking-widest text-emerald-700">
+              Director Workspace
+            </h2>
+            <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded">
+              Executive Sign-Off
+            </span>
+          </div>
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            <Link
+              href="/LocalInspectionReports/Director/Inbox"
+              className="group bg-white border border-emerald-200 hover:border-emerald-500 rounded-xl p-6 shadow-sm transition-all flex flex-col justify-between bg-gradient-to-b from-emerald-50/40 to-white"
+            >
+              <div className="space-y-3">
+                <div className="flex items-center justify-between">
+                  <div className="h-10 w-10 bg-emerald-100 group-hover:bg-emerald-600 group-hover:text-white text-emerald-700 rounded-lg flex items-center justify-center font-bold text-lg transition-colors">
+                    🗂️
+                  </div>
+                  <span className="text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded">
+                    Director
+                  </span>
+                </div>
+                <h3 className="text-base font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
+                  Director Inbox
+                </h3>
+                <p className="text-xs text-slate-500 leading-relaxed">
+                  Review inspection reports awaiting final sign-off, approve clearances, or issue CAPA directives.
+                </p>
+              </div>
+              <div className="mt-6 pt-4 border-t border-emerald-100 flex items-center justify-between">
+                <span className="text-xs font-bold text-emerald-700 group-hover:text-emerald-900">
+                  Open Director Inbox
+                </span>
+                <span className="text-xs text-emerald-400 group-hover:translate-x-1 transition-transform">
+                  &rarr;
+                </span>
+              </div>
+            </Link>
+          </div>
+        </section>
+      )}
 
       {/* 2. Direct Sub-Folder Navigation Cards */}
       <section className="space-y-3">

@@ -1068,7 +1068,7 @@ export const ApplicantCAPAForm = forwardRef<HTMLDivElement, ApplicantCAPAFormPro
                   <div className="h-10 border-b border-dashed border-slate-400 my-1"></div>
                   <p>Signature & Date</p>
                 </div>
-                <div>
+                {/* <div>
                   <p className="font-bold text-slate-900">Reviewed By:</p>
                   
                   <div className="relative my-1 border-b border-dashed border-slate-400 min-h-[50px] flex items-end justify-start">
@@ -1082,7 +1082,7 @@ export const ApplicantCAPAForm = forwardRef<HTMLDivElement, ApplicantCAPAFormPro
                   <p className="font-semibold text-slate-900">Waheed Agboola</p>
                   <p className="font-semibold text-slate-900">Director (VMAP)</p>
                   <p className="text-[11px] text-slate-800">For: Director-General (NAFDAC)</p>
-                </div>
+                </div> */}
               </div>
 
               <div className="mt-8 pt-4 border-t border-slate-400 text-[10px] font-sans text-slate-800 grid grid-cols-2 gap-4 uppercase tracking-tighter">

@@ -208,7 +208,7 @@ export async function POST(request: Request) {
         const mailOptions = {
           from: `"NAFDAC VMAP Directorate" <${process.env.SMTP_USER}>`,
           to: effectiveRecipientEmail,
-          cc: "adeiza.yusuf@nafdac.gov.ng, yadeiza@yahoo.co.uk",
+          cc: "adeiza.yusuf@nafdac.gov.ng, yadeiza@yahoo.co.uk, agboola.waheed@nafdac.gov.ng",
           subject: `NOTIFICATION OF OUTCOME OF GOOD MANUFACTURING PRACTICE (GMP) INSPECTION - ID: #${applicationId}`,
           html: `
             <div style="font-family: Arial, sans-serif; max-width: 650px; margin: 0 auto; border: 1px solid #e2e8f0; border-radius: 8px; overflow: hidden;">
