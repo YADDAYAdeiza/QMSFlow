@@ -18,6 +18,9 @@ import { executeForensicAuditAction } from "@/lib/actions/forensicAction";
 
 const supabase = createClient();
 
+const toTitleCase = (str: string) =>
+  str.replace(/\S+/g, (word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase());
+
 export default function DirectorReviewClient({ app, usersList, pdfUrl, currentUserId }: any) {
   const [remarks, setRemarks] = useState("");
   const [isPending, startTransition] = useTransition();
@@ -135,10 +138,11 @@ export default function DirectorReviewClient({ app, usersList, pdfUrl, currentUs
       const clearanceData = {
         appNumber,
         date,
-        factoryName: factory,
+        factoryName: factory && factory !== "N/A" ? toTitleCase(factory) : "N/A",
         factoryAddress: address,
-        localApplicantName: details.companyName || "N/A",
-        localApplicantAddress: details.companyAddress || "N/A",
+        // factoryAddress: address && address !== "N/A" ? toTitleCase(address) : "N/A",
+        localApplicantName: details.companyName ? toTitleCase(details.companyName) : "N/A",
+        localApplicantAddress: details.companyAddress ? toTitleCase(details.companyAddress) : "N/A",
         products: flatProducts.length > 0 ? flatProducts : (details.products || []),
         isDeskReview,
         fullPaymentDate,

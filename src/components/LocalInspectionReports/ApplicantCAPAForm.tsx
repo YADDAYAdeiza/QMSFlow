@@ -67,6 +67,27 @@ const getCategoryBadge = (category?: string) => {
   }
 };
 
+// --- SEVERITY PRIORITY SORTING HELPERS ---
+const getSeverityRank = (category?: string): number => {
+  const sev = (category || "").trim().toUpperCase();
+  if (sev === "CRITICAL") return 0;
+  if (sev === "MAJOR") return 1;
+  if (sev === "MINOR" || sev === "RECOMMENDATION" || sev === "OTHER") return 2;
+  return 3;
+};
+
+const sortBySeverityPriority = (list: CAPAItem[]): CAPAItem[] => {
+  return list
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => {
+      const rankDiff =
+        getSeverityRank(a.item.deficiencyCategory) -
+        getSeverityRank(b.item.deficiencyCategory);
+      return rankDiff !== 0 ? rankDiff : a.index - b.index;
+    })
+    .map(({ item }) => item);
+};
+
 // --- TYPES & INTERFACES ---
 
 export type DeficiencyCategory = "Critical" | "Major" | "Minor" | "Recommendation" | string;
@@ -226,30 +247,34 @@ export const ApplicantCAPAForm = forwardRef<HTMLDivElement, ApplicantCAPAFormPro
       }
 
       if (parsedItems && parsedItems.length > 0) {
-        return parsedItems.map((raw, idx) => normalizeRawCAPAItem(raw, idx));
+        return sortBySeverityPriority(
+          parsedItems.map((raw, idx) => normalizeRawCAPAItem(raw, idx))
+        );
       }
 
       if (initialObservations && initialObservations.length > 0) {
-        return initialObservations.map((obs, idx) => ({
-          id: obs.id || `obs-${idx}-${Date.now()}`,
-          deficiency: obs.deficiency,
-          deficiencyCategory: obs.deficiencyCategory || "Major",
-          rootCause: "",
-          proposedCorrection: "",
-          preventiveAction: "",
-          indicatorsForCompletion: "CAPA Report & Supporting SOPs",
-          timeline: obs.timeline || (obs.deficiencyCategory === "Critical" ? "Immediate" : "30 Days"),
-          responsiblePerson: obs.responsiblePerson || "Quality Assurance Manager",
-          status: "Pending",
-          evidenceFiles: [],
-          uploadedEvidenceUrl: "",
-          inspectorStatus: "",
-          inspectorRemarks: "",
-          history: [],
-        }));
+        return sortBySeverityPriority(
+          initialObservations.map((obs, idx) => ({
+            id: obs.id || `obs-${idx}-${Date.now()}`,
+            deficiency: obs.deficiency,
+            deficiencyCategory: obs.deficiencyCategory || "Major",
+            rootCause: "",
+            proposedCorrection: "",
+            preventiveAction: "",
+            indicatorsForCompletion: "CAPA Report & Supporting SOPs",
+            timeline: obs.timeline || (obs.deficiencyCategory === "Critical" ? "Immediate" : "30 Days"),
+            responsiblePerson: obs.responsiblePerson || "Quality Assurance Manager",
+            status: "Pending",
+            evidenceFiles: [],
+            uploadedEvidenceUrl: "",
+            inspectorStatus: "",
+            inspectorRemarks: "",
+            history: [],
+          }))
+        );
       }
 
-      return [
+      return sortBySeverityPriority([
         {
           id: `obs_${Date.now()}`,
           deficiency: "",
@@ -267,7 +292,7 @@ export const ApplicantCAPAForm = forwardRef<HTMLDivElement, ApplicantCAPAFormPro
           inspectorRemarks: "",
           history: [],
         },
-      ];
+      ]);
     });
 
     const [dossierFiles, setDossierFiles] = useState<UploadedFile[]>([]);
@@ -1068,21 +1093,6 @@ export const ApplicantCAPAForm = forwardRef<HTMLDivElement, ApplicantCAPAFormPro
                   <div className="h-10 border-b border-dashed border-slate-400 my-1"></div>
                   <p>Signature & Date</p>
                 </div>
-                {/* <div>
-                  <p className="font-bold text-slate-900">Reviewed By:</p>
-                  
-                  <div className="relative my-1 border-b border-dashed border-slate-400 min-h-[50px] flex items-end justify-start">
-                    <img 
-                      src="/Waheed_Proportional-removebg-preview.png" 
-                      alt="Signature" 
-                      className="h-16 w-auto object-contain -mb-1"
-                    />
-                  </div>
-
-                  <p className="font-semibold text-slate-900">Waheed Agboola</p>
-                  <p className="font-semibold text-slate-900">Director (VMAP)</p>
-                  <p className="text-[11px] text-slate-800">For: Director-General (NAFDAC)</p>
-                </div> */}
               </div>
 
               <div className="mt-8 pt-4 border-t border-slate-400 text-[10px] font-sans text-slate-800 grid grid-cols-2 gap-4 uppercase tracking-tighter">

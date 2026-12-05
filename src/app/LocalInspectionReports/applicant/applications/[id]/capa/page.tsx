@@ -10,6 +10,14 @@ interface PageProps {
   params: Promise<{ id: string }>;
 }
 
+const mapSeverityToCategory = (sev?: string): string => {
+  const s = (sev || "").trim().toUpperCase();
+  if (s === "CRITICAL") return "Critical";
+  if (s === "MAJOR") return "Major";
+  if (s === "OTHER" || s === "MINOR") return "Minor";
+  return sev ? sev.charAt(0).toUpperCase() + sev.slice(1).toLowerCase() : "Major";
+};
+
 export default function DynamicCapaPage({ params }: PageProps) {
   const resolvedParams = use(params);
   const applicationId = resolvedParams.id;
@@ -18,6 +26,7 @@ export default function DynamicCapaPage({ params }: PageProps) {
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [reportSnapshot, setReportSnapshot] = useState<any>(null);
   const [capaSubmissionData, setCapaSubmissionData] = useState<any>(null);
+  const [analyticsObservations, setAnalyticsObservations] = useState<any[]>([]);
 
   useEffect(() => {
     async function fetchInspectionData() {
@@ -26,9 +35,14 @@ export default function DynamicCapaPage({ params }: PageProps) {
       try {
         setLoading(true);
         setErrorMsg(null);
+        setAnalyticsObservations([]);
 
         const appIdNum = parseInt(applicationId, 10);
+        if (Number.isNaN(appIdNum)) {
+          throw new Error(`Invalid Application ID: ${applicationId}`);
+        }
 
+        // 1. Fetch application record (includes details JSONB)
         const { data: appData, error: appError } = await supabase
           .from("applications")
           .select("*")
@@ -41,6 +55,7 @@ export default function DynamicCapaPage({ params }: PageProps) {
         }
         setReportSnapshot(appData);
 
+        // 2. Fetch CAPA submission record (Priority 1)
         const { data: capaData, error: capaError } = await supabase
           .from("capa_submissions")
           .select("*")
@@ -50,6 +65,25 @@ export default function DynamicCapaPage({ params }: PageProps) {
         if (capaError) throw capaError;
         setCapaSubmissionData(capaData);
 
+        // 3. Fetch inspection_observations_analytics via local_inspection_reports (Priority 2)
+        const { data: reportRow, error: reportError } = await supabase
+          .from("local_inspection_reports")
+          .select("id")
+          .eq("application_id", appIdNum)
+          .maybeSingle();
+
+        if (reportError) throw reportError;
+
+        if (reportRow?.id) {
+          const { data: obsRows, error: obsError } = await supabase
+            .from("inspection_observations_analytics")
+            .select("*")
+            .eq("report_id", reportRow.id)
+            .order("created_at", { ascending: true });
+
+          if (obsError) throw obsError;
+          setAnalyticsObservations(obsRows || []);
+        }
       } catch (err: any) {
         console.error("Error retrieving inspection snapshot data:", err);
         setErrorMsg(err.message || "Failed to resolve inspection data stream from backend.");
@@ -64,25 +98,19 @@ export default function DynamicCapaPage({ params }: PageProps) {
   const snapshotDetails = reportSnapshot?.details || {};
   const checklistSnapshot = snapshotDetails.savedChecklistSnapshot || reportSnapshot || {};
 
-  const companyId = 
-    reportSnapshot?.company_id || 
-    checklistSnapshot.company_id || 
-    checklistSnapshot.company_rc_number || 
-    checklistSnapshot.companyId || 
-    reportSnapshot?.company_rc_number || 
+  const companyId =
+    reportSnapshot?.company_id ||
+    checklistSnapshot.company_id ||
+    checklistSnapshot.company_rc_number ||
+    checklistSnapshot.companyId ||
+    reportSnapshot?.company_rc_number ||
     reportSnapshot?.companyId;
 
   const refNumber = checklistSnapshot.report_doc_number || reportSnapshot?.application_number || "PENDING-REF";
   const companyName = checklistSnapshot.inspected_site_name || reportSnapshot?.company_name || "Company Name";
-  const companyAddress = checklistSnapshot.vicinity_assessment 
-    ? `${checklistSnapshot.vicinity_assessment}, Nigeria` 
+  const companyAddress = checklistSnapshot.vicinity_assessment
+    ? `${checklistSnapshot.vicinity_assessment}, Nigeria`
     : "Registered Manufacturing Facility Site, Nigeria";
-
-  const companyEmail = 
-    checklistSnapshot.notificationEmail ||
-    checklistSnapshot.company_email || 
-    reportSnapshot?.company_email || 
-    reportSnapshot?.email;
 
   const handleCapaSaveDraft = async (data: { items: any[]; summary?: any }) => {
     try {
@@ -150,7 +178,7 @@ export default function DynamicCapaPage({ params }: PageProps) {
         capa_items: processedItems,
         signatures: data.signatures || data.summary?.signatures || {},
         submitted_at: submittedAt,
-        status: "PENDING_VERIFICATION" 
+        status: "PENDING_VERIFICATION"
       };
 
       const { error: upsertError } = await supabase
@@ -162,8 +190,8 @@ export default function DynamicCapaPage({ params }: PageProps) {
       await supabase
         .from("applications")
         .update({
-          status: "CAPA_SUBMITTED_PENDING", 
-          current_point: "Divisional Deputy Director CAPA Verification", 
+          status: "CAPA_SUBMITTED_PENDING",
+          current_point: "Divisional Deputy Director CAPA Verification",
           updated_at: submittedAt
         })
         .eq("id", appIdNum);
@@ -206,20 +234,21 @@ export default function DynamicCapaPage({ params }: PageProps) {
   let finalObservations: InspectionObservation[] | undefined = undefined;
   let finalItems: CAPAItem[] | undefined = undefined;
 
-  // Safe mapping function to properly parse severity fields from JSON snapshot
-  const mapSeverityToCategory = (sev: string) => {
-    const s = (sev || "").trim().toUpperCase();
-    if (s === "CRITICAL") return "Critical";
-    if (s === "MAJOR") return "Major";
-    if (s === "OTHER" || s === "MINOR") return "Minor";
-    return sev ? sev.charAt(0).toUpperCase() + sev.slice(1).toLowerCase() : "Major";
-  };
+  const rawCapaItems = capaSubmissionData?.capa_items;
+  const parsedCapaItems = rawCapaItems
+    ? (typeof rawCapaItems === "string" ? JSON.parse(rawCapaItems) : rawCapaItems)
+    : [];
 
-  if (capaSubmissionData?.capa_items) {
-    const rawCapaItems = capaSubmissionData.capa_items;
-    const parsedItems = typeof rawCapaItems === "string" ? JSON.parse(rawCapaItems) : rawCapaItems;
-    
-    finalItems = parsedItems.map((item: any, index: number) => ({
+  const snapshotObs = Array.isArray(checklistSnapshot.observations) && checklistSnapshot.observations.length > 0
+    ? checklistSnapshot.observations
+    : (Array.isArray(snapshotDetails.observations) ? snapshotDetails.observations : []);
+
+  // Objective Fallback Order:
+  // 1. capa_submissions (capa_items)
+  // 2. inspection_observations_analytics
+  // 3. applications.details (savedChecklistSnapshot.observations -> details.observations)
+  if (Array.isArray(parsedCapaItems) && parsedCapaItems.length > 0) {
+    finalItems = parsedCapaItems.map((item: any, index: number) => ({
       id: item.id || `obs_${index}_${Date.now()}`,
       deficiency: item.deficiency || item.observation || item.text || "No deficiency details provided.",
       inspectorRemarks: item.inspectorRemarks || item.remarks || "",
@@ -227,7 +256,7 @@ export default function DynamicCapaPage({ params }: PageProps) {
       rootCause: item.rootCause || "",
       proposedCorrection: item.proposedCorrection || item.correction || "",
       preventiveAction: item.preventiveAction || item.correctiveAction || "",
-      indicatorsForCompletion: item.indicatorsForCompletion || item.indicators || "CAPA Report & Supporting SOPs", 
+      indicatorsForCompletion: item.indicatorsForCompletion || item.indicators || "CAPA Report & Supporting SOPs",
       timeline: item.timeline || "30 Days",
       responsiblePerson: item.responsiblePerson || item.responsibility || "QA Manager",
       status: item.status || "Pending",
@@ -235,23 +264,48 @@ export default function DynamicCapaPage({ params }: PageProps) {
       evidenceFiles: item.evidenceFiles || [],
       history: Array.isArray(item.history) ? item.history : []
     }));
+  } else if (analyticsObservations.length > 0) {
+    finalItems = analyticsObservations.map((row: any, index: number) => {
+      const category = mapSeverityToCategory(row.severity);
+      return {
+        id: row.id || `analytics_obs_${index}_${Date.now()}`,
+        deficiency: row.observation_text || "No descriptive text provided.",
+        deficiencyCategory: category,
+        rootCause: "",
+        proposedCorrection: "",
+        preventiveAction: "",
+        indicatorsForCompletion: "CAPA Report & Supporting SOPs",
+        timeline: category === "Critical" ? "Immediate" : "30 Days",
+        responsiblePerson: "Quality Assurance Manager",
+        status: "Pending",
+        evidenceFiles: [],
+        uploadedEvidenceUrl: "",
+        inspectorStatus: "",
+        inspectorRemarks: row.quality_system
+          ? `Quality System: ${row.quality_system}${row.root_cause_category ? ` | Root Cause Category: ${row.root_cause_category}` : ""}`
+          : "",
+        history: [],
+      };
+    });
   } else {
-    const rawObservations = checklistSnapshot.observations || [];
-    finalObservations = rawObservations.map((obs: any, index: number) => ({
-      id: obs.id || `obs_${index}_${Date.now()}`,
-      deficiencyCategory: mapSeverityToCategory(obs.severity || obs.deficiencyCategory),
-      deficiency: obs.text || obs.deficiency || obs.observation || "No descriptive text provided.",
-      inspectorRemarks: obs.inspectorRemarks || obs.remarks || "",
-      timeline: (obs.severity || "").toUpperCase() === "CRITICAL" ? "Immediate" : "30 Days",
-      responsiblePerson: "Quality Assurance Manager"
-    }));
+    finalObservations = snapshotObs.map((obs: any, index: number) => {
+      const category = mapSeverityToCategory(obs.severity || obs.deficiencyCategory);
+      return {
+        id: obs.id || `obs_${index}_${Date.now()}`,
+        deficiencyCategory: category,
+        deficiency: obs.text || obs.deficiency || obs.observation || "No descriptive text provided.",
+        inspectorRemarks: obs.inspectorRemarks || obs.remarks || "",
+        timeline: category === "Critical" ? "Immediate" : "30 Days",
+        responsiblePerson: "Quality Assurance Manager"
+      };
+    });
   }
 
   return (
     <div className="min-h-screen bg-slate-50 p-4 md:p-8 print:bg-white print:p-0">
       <div className="max-w-6xl mx-auto mb-6 print:hidden">
         <h1 className="text-xl font-bold text-slate-900">CAPA Submission Desk</h1>
-        
+
         {isReworkMode && (
           <div className="mt-4 p-4 bg-rose-50 border border-rose-200 text-rose-900 rounded-2xl text-xs font-semibold shadow-sm animate-pulse">
             ⚠️ Attention Required: This CAPA checklist has been returned by the Divisional Deputy Director for rework.
