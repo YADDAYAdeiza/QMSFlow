@@ -166,14 +166,24 @@ export default function GMPReportWorkspace({
   const isPdfViewAuthorized = stepsWithPdfPreview.includes(currentStep);
 
   useEffect(() => {
-    if (queryStep && inspectionReportWorkflow.steps[queryStep]) {
-      setCurrentStep(queryStep);
-      const targetConfig = inspectionReportWorkflow.steps[queryStep];
-      if (targetConfig?.role) {
-        setActiveUserRole(targetConfig.role);
-      }
+    const resolvedStep =
+      queryStep && inspectionReportWorkflow.steps[queryStep]
+        ? queryStep
+        : initialStepKey && inspectionReportWorkflow.steps[initialStepKey]
+        ? initialStepKey
+        : "STAFF_TECHNICAL_REVIEW";
+
+    setCurrentStep(resolvedStep);
+
+    const targetConfig = inspectionReportWorkflow.steps[resolvedStep];
+    if (targetConfig?.role) {
+      setActiveUserRole(targetConfig.role);
     }
-  }, [queryStep]);
+  }, [queryStep, initialStepKey]);
+
+  useEffect(() => {
+    setCommentsList(initialComments);
+  }, [initialComments]);
 
   useEffect(() => {
     if (!isPdfViewAuthorized && (activeDocTab === 'PDF' || activeDocTab === 'CERTIFICATE')) {

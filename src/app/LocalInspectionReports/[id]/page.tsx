@@ -1,12 +1,17 @@
 // @/app/dashboard/local-reports/[id]/page.tsx
 import { db } from "@/db";
-import { applications, companies, qmsTimelines, inspectionSchedules, inspectionTeamAssignments } from "@/db/schema";
+import {
+  applications,
+  companies,
+  qmsTimelines,
+  inspectionSchedules,
+  inspectionTeamAssignments,
+} from "@/db/schema";
 import { eq, desc } from "drizzle-orm";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/utils/supabase/server";
 import GMPReportWorkspace from "@/components/LocalInspectionReports/GMPReportWorkspace";
 
-// 🎯 Express Step Key Union Type matching GMPReportWorkspace requirements
 export type StepKey =
   | "STAFF_TECHNICAL_REVIEW"
   | "DDD_TECHNICAL_ASSIGNMENT"
@@ -51,31 +56,34 @@ const BASE_CHECKLIST_TEMPLATE = {
     prev_date_type: "",
     prev_team: "",
     past_capa_status: "",
-    major_changes: ""
+    major_changes: "",
   },
-  pqs_score: 100, 
+  pqs_score: 100,
   pqs_notes: "",
-  personnel_score: 100, 
+  personnel_score: 100,
   personnel_notes: "",
-  premises_equipment_score: 100, 
+  premises_equipment_score: 100,
   premises_equipment_notes: "",
-  qualification_validation_score: 100, 
+  qualification_validation_score: 100,
   qualification_validation_notes: "",
-  material_management_score: 100, 
+  material_management_score: 100,
   material_management_notes: "",
-  laboratory_control_score: 100, 
+  laboratory_control_score: 100,
   laboratory_control_notes: "",
   critical_count: 0,
   major_count: 0,
   other_count: 0,
-  observations: [] as Array<{ id: string; severity: "critical" | "major" | "other"; text: string }>,
-  final_recommendation: "PENDING"
+  observations: [] as Array<{
+    id: string;
+    severity: "critical" | "major" | "other";
+    text: string;
+  }>,
+  final_recommendation: "PENDING",
 };
 
 export default async function LocalReportPage({ params, searchParams }: PageProps) {
-  // 🔐 Authenticated session validation
   const supabase = await createClient();
-  
+
   let user = null;
   try {
     const { data } = await supabase.auth.getUser();
@@ -98,7 +106,6 @@ export default async function LocalReportPage({ params, searchParams }: PageProp
     notFound();
   }
 
-  // 1. Fetch baseline tracking parameters, company details, AND scheduled_date from inspectionSchedules
   const appData = await db
     .select({
       id: applications.id,
@@ -125,12 +132,10 @@ export default async function LocalReportPage({ params, searchParams }: PageProp
     notFound();
   }
 
-  // Format scheduled_date if present
-  const scheduledDate = application.scheduledDate 
-    ? new Date(application.scheduledDate).toISOString().split("T")[0] 
+  const scheduledDate = application.scheduledDate
+    ? new Date(application.scheduledDate).toISOString().split("T")[0]
     : "";
 
-  // 🛡️ 2. Dynamic Assignment Role Retrieval & Team Lead/Members Fetching
   const teamAssignments = await db
     .select({
       role: inspectionTeamAssignments.role,
@@ -138,18 +143,16 @@ export default async function LocalReportPage({ params, searchParams }: PageProp
     })
     .from(inspectionTeamAssignments)
     .innerJoin(
-      inspectionSchedules, 
+      inspectionSchedules,
       eq(inspectionTeamAssignments.scheduleId, inspectionSchedules.id)
     )
     .where(eq(inspectionSchedules.applicationId, numericId));
 
-  // Determine current user's role on this active schedule
-  const currentUserAssignment = teamAssignments.find(t => t.inspectorId === user.id);
+  const currentUserAssignment = teamAssignments.find((t) => t.inspectorId === user.id);
   const dynamicAssignmentRole = currentUserAssignment?.role || "CO_INSPECTOR";
 
-  // Batch fetch profiles and signatures for all team members in a single query
   const teamUserIds = teamAssignments
-    .map(t => t.inspectorId)
+    .map((t) => t.inspectorId)
     .filter((id): id is string => Boolean(id));
 
   let userProfilesMap: Record<string, string> = {};
@@ -172,7 +175,6 @@ export default async function LocalReportPage({ params, searchParams }: PageProp
     }
   }
 
-  // Categorize inspectors based on role
   let leadInspectorName = "";
   let leadSignatureUrl = "";
   const coInspectorNames: string[] = [];
@@ -197,28 +199,23 @@ export default async function LocalReportPage({ params, searchParams }: PageProp
   const coInspectorsFormatted = coInspectorNames.join(", ");
   const traineeInspectorsFormatted = traineeInspectorNames.join(", ");
 
-  // 3. Fetch public global user configuration for current active user safely
   const { data: userData } = await supabase
     .from("users")
     .select("name, role, signature_url")
     .eq("id", user.id)
     .maybeSingle();
 
-  // Ensure authenticatedUserSessionName matches what is stored in teamUsersData/teamAssignments
-  const authenticatedUserSessionName = 
-    userProfilesMap[user.id] || 
-    userData?.name || 
-    user.email || 
+  const authenticatedUserSessionName =
+    userProfilesMap[user.id] ||
+    userData?.name ||
+    user.email ||
     "Authenticated User";
 
   const rawBaseRole = userData?.role || "Staff";
-  
-  // Normalize role string to handle "DDD" -> "Divisional Deputy Director" formatting
-  const structuralBaseRole = rawBaseRole.includes("DDD") 
-    ? rawBaseRole.replace(/DDD/g, "Divisional Deputy Director") 
+  const structuralBaseRole = rawBaseRole.includes("DDD")
+    ? rawBaseRole.replace(/DDD/g, "Divisional Deputy Director")
     : rawBaseRole;
 
-  // 4. Fetch QMS metrics ledger
   const rawTimeLogs = await db
     .select({
       id: qmsTimelines.id,
@@ -235,50 +232,53 @@ export default async function LocalReportPage({ params, searchParams }: PageProp
   const formattedTimeLogs = rawTimeLogs.map((log) => {
     const start = log.startTime ? new Date(log.startTime) : new Date();
     const end = log.endTime ? new Date(log.endTime) : null;
-    
-    const durationInSeconds = end 
-      ? Math.round((end.getTime() - start.getTime()) / 1000) 
+
+    const durationInSeconds = end
+      ? Math.round((end.getTime() - start.getTime()) / 1000)
       : Math.round((new Date().getTime() - start.getTime()) / 1000);
 
-    const mappedDivision = log.division; 
-    const finalDivision = ["VMD", "PAD", "AFPD", "IRSD"].includes(mappedDivision || "") 
-      ? mappedDivision 
+    const mappedDivision = log.division;
+    const finalDivision = ["VMD", "PAD", "AFPD", "IRSD"].includes(mappedDivision || "")
+      ? mappedDivision
       : "VMD";
 
     return {
       id: log.id.toString(),
       point: log.point ? log.point.replace(/DDD/g, "Divisional Deputy Director") : "Unknown Desk Node",
       division: finalDivision,
-      staffName: log.staffId || "System Pending", 
+      staffName: log.staffId || "System Pending",
       enteredAt: start.toISOString(),
       exitedAt: end ? end.toISOString() : null,
       durationInSeconds,
     };
   });
 
-  // 5. Extract JSONB details
   const appDetails = (application.details as any) || {};
   const initialComments = appDetails.comments || [];
   const initialReportHtml = appDetails.compiledReportHtml || null;
   const notificationEmail = appDetails.notificationEmail || "";
   const inspectionTypeMeta = appDetails.inspectionTypeMeta || "";
-  
+
   const currentPointStr = application.currentPoint || "";
   let initialStepKey: StepKey = "STAFF_TECHNICAL_REVIEW";
 
-  // Validate and type guard requested step from URL query param
   if (requestedStep && VALID_STEP_KEYS.includes(requestedStep as StepKey)) {
     initialStepKey = requestedStep as StepKey;
   } else if (
-    currentPointStr === "Staff Technical Field Review" || 
+    currentPointStr === "Staff Technical Field Review" ||
     currentPointStr === "STAFF_TECHNICAL_REVIEW"
   ) {
     initialStepKey = "STAFF_TECHNICAL_REVIEW";
   } else if (
-    currentPointStr === "Divisional Deputy Director Technical Assignment" || 
+    currentPointStr === "Divisional Deputy Director Technical Assignment" ||
     currentPointStr === "DDD_TECHNICAL_ASSIGNMENT"
   ) {
     initialStepKey = "DDD_TECHNICAL_ASSIGNMENT";
+  } else if (
+    currentPointStr === "Divisional Deputy Director Technical Endorsement" ||
+    currentPointStr === "DDD_TECHNICAL_REVIEW"
+  ) {
+    initialStepKey = "DDD_TECHNICAL_REVIEW";
   } else {
     const fallbackStep = appDetails.inspectionWorkflowMeta?.currentStepKey || currentPointStr;
     if (VALID_STEP_KEYS.includes(fallbackStep as StepKey)) {
@@ -288,33 +288,34 @@ export default async function LocalReportPage({ params, searchParams }: PageProp
 
   const activeSnapshot = appDetails.checklistSnapshot || appDetails.savedChecklistSnapshot;
 
-  const facilityAddressState: string = 
-    appDetails.facilityAddress || 
-    appDetails.siteAddress || 
-    appDetails.inspected_site_address || 
-    application.companyAddress || 
+  const facilityAddressState: string =
+    appDetails.facilityAddress ||
+    appDetails.siteAddress ||
+    appDetails.inspected_site_address ||
+    application.companyAddress ||
     "Registered Facility Address";
 
   const rawProductLines = appDetails.productLines || [];
   const productLinesState: string[] = rawProductLines.map((line: any) => {
     const lineName = line.lineName || line.lineType || "Production Line";
     const productNames = Array.isArray(line.products)
-      ? line.products.map((p: any) => p.name).filter(Boolean).join(", ")
+      ? line.products
+          .map((p: any) => p.name)
+          .filter(Boolean)
+          .join(", ")
       : "";
     return productNames ? `${lineName} (${productNames})` : lineName;
   });
 
-  // 📦 Safely resolve Lead Inspector Signature with prior draft fallback logic
   const resolvedLeadInspectorName = activeSnapshot?.lead_inspector || leadInspectorName;
-  const resolvedLeadSig = 
-    leadSignatureUrl || 
+  const resolvedLeadSig =
+    leadSignatureUrl ||
     signaturesMap[resolvedLeadInspectorName] ||
-    activeSnapshot?.lead_signature_url || 
-    activeSnapshot?.leadSignatureUrl || 
+    activeSnapshot?.lead_signature_url ||
+    activeSnapshot?.leadSignatureUrl ||
     "";
 
-  // 📦 Bundling team assignments & fetched signatures into initial snapshot
-  const initialChecklistSnapshot = activeSnapshot 
+  const initialChecklistSnapshot = activeSnapshot
     ? {
         ...BASE_CHECKLIST_TEMPLATE,
         ...activeSnapshot,
@@ -326,19 +327,19 @@ export default async function LocalReportPage({ params, searchParams }: PageProp
         leadSignatureUrl: resolvedLeadSig,
         signatures: {
           ...signaturesMap,
-          ...(activeSnapshot.signatures || {})
+          ...(activeSnapshot.signatures || {}),
         },
         notificationEmail: activeSnapshot.notificationEmail || notificationEmail,
         inspectionTypeMeta,
         site_contact_details: {
           ...BASE_CHECKLIST_TEMPLATE.site_contact_details,
           email: notificationEmail,
-          ...(activeSnapshot.site_contact_details || {})
+          ...(activeSnapshot.site_contact_details || {}),
         },
         historical_baseline: {
           ...BASE_CHECKLIST_TEMPLATE.historical_baseline,
-          ...(activeSnapshot.historical_baseline || {})
-        }
+          ...(activeSnapshot.historical_baseline || {}),
+        },
       }
     : {
         ...BASE_CHECKLIST_TEMPLATE,
@@ -353,24 +354,25 @@ export default async function LocalReportPage({ params, searchParams }: PageProp
         inspectionTypeMeta,
         site_contact_details: {
           ...BASE_CHECKLIST_TEMPLATE.site_contact_details,
-          email: notificationEmail
+          email: notificationEmail,
         },
         inspected_site_name: application.companyName || "Unknown Manufacturing Site",
-        type_of_inspection: application.type || "PRI", 
-        report_doc_number: application.applicationNumber || `NAFDAC/VMD/GMP/${application.id}/2026`,
-        final_recommendation: "PENDING"
+        type_of_inspection: application.type || "PRI",
+        report_doc_number:
+          application.applicationNumber || `NAFDAC/VMD/GMP/${application.id}/2026`,
+        final_recommendation: "PENDING",
       };
 
   return (
     <div className="bg-slate-50 min-h-screen py-6">
-      <GMPReportWorkspace 
-        applicationId={application.id.toString()} 
-        companyId={application.companyId ? application.companyId.toString() : ""} 
+      <GMPReportWorkspace
+        applicationId={application.id.toString()}
+        companyId={application.companyId ? application.companyId.toString() : ""}
         companyName={application.companyName || "Unknown Manufacturing Site"}
-        activeUserId={user.id} 
-        activeUserName={authenticatedUserSessionName} 
-        activeUserRole={dynamicAssignmentRole} 
-        globalStructuralRole={structuralBaseRole} 
+        activeUserId={user.id}
+        activeUserName={authenticatedUserSessionName}
+        activeUserRole={dynamicAssignmentRole}
+        globalStructuralRole={structuralBaseRole}
         notificationEmail={notificationEmail}
         scheduledDate={scheduledDate}
         leadInspectorName={leadInspectorName}
