@@ -37,7 +37,7 @@ function MapBoundsHandler({ assignedFacilities, activeFacility }: { assignedFaci
     if (validFacilities.length > 0) {
       const L = require("leaflet");
       const bounds = L.latLngBounds(validFacilities.map(f => [f.latitude!, f.longitude!]));
-      
+
       // Fit map view to encompass all batch queue facilities nicely with padding
       map.fitBounds(bounds, { padding: [50, 50], maxZoom: 12 });
     } else if (activeFacility?.latitude != null && activeFacility?.longitude != null) {
@@ -244,7 +244,7 @@ export default function ScheduleConsoleBatchClient({ batchId, initialUsers = [],
     return () => { isMounted = false; };
   }, [activeFacility]);
 
-  const centerLat = activeFacility?.latitude ?? dynamicCoords?.lat ?? 6.5244; 
+  const centerLat = activeFacility?.latitude ?? dynamicCoords?.lat ?? 6.5244;
   const centerLng = activeFacility?.longitude ?? dynamicCoords?.lng ?? 3.3792;
 
   const closestTwoFacilities = useMemo(() => {
@@ -278,7 +278,7 @@ export default function ScheduleConsoleBatchClient({ batchId, initialUsers = [],
       return;
     }
     if (assignedFacilities.length === 0) {
-      alert("Validation Error: Please keep at least one facility in the batch itinerary.");
+      alert("Validation Error: Please keep at least one facility in the batch itinerary, or use 'Disband Batch & Restore All Applications'.");
       return;
     }
 
@@ -308,7 +308,7 @@ export default function ScheduleConsoleBatchClient({ batchId, initialUsers = [],
       }
 
       alert("Inspection batch successfully updated and re-assigned!");
-      
+
       // Automatically navigate back to the Manage Inspection Batches tab
       router.push("/LocalInspectionReports/ddd/inbox?tab=inspection_batches");
       router.refresh();
@@ -319,12 +319,39 @@ export default function ScheduleConsoleBatchClient({ batchId, initialUsers = [],
     }
   };
 
+  const handleDisbandBatch = async () => {
+    const confirmed = window.confirm(
+      "Are you sure you want to completely delete this batch and return all linked applications back to 'Report Approved and Archived'?"
+    );
+    if (!confirmed) return;
+
+    setSubmitting(true);
+    try {
+      const response = await fetch(`/api/LocalInspectionReports/schedule-inspection/batch/${batchId}`, {
+        method: 'DELETE',
+      });
+
+      const result = await response.json();
+      if (!result.success && !response.ok) {
+        throw new Error(result.error || 'Failed to disband batch.');
+      }
+
+      alert("Batch deleted and all linked applications restored to archived status!");
+      router.push("/LocalInspectionReports/ddd/inbox?tab=inspection_batches");
+      router.refresh();
+    } catch (err: unknown) {
+      alert(err instanceof Error ? `Disband Error: ${err.message}` : 'An unexpected error occurred.');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div className="max-w-[98rem] mx-auto grid grid-cols-1 xl:grid-cols-12 gap-6 p-4">
-      
+
       {/* COLUMN 1: Team & Itinerary Builder */}
       <div className="xl:col-span-4 space-y-6">
-        
+
         {/* Team Builder Panel */}
         <div className="bg-white p-5 rounded-2xl border border-slate-200 shadow-sm space-y-4">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
@@ -336,8 +363,8 @@ export default function ScheduleConsoleBatchClient({ batchId, initialUsers = [],
 
           <div>
             <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">Batch Title</label>
-            <input 
-              type="text" 
+            <input
+              type="text"
               className="w-full text-xs font-semibold border border-slate-300 rounded-xl p-3 bg-slate-50/50 focus:bg-white focus:outline-indigo-500"
               value={batchTitle}
               onChange={(e) => setBatchTitle(e.target.value)}
@@ -346,8 +373,8 @@ export default function ScheduleConsoleBatchClient({ batchId, initialUsers = [],
 
           <div>
             <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">Target Inspection Date</label>
-            <input 
-              type="date" 
+            <input
+              type="date"
               className="w-full text-xs font-semibold border border-slate-300 rounded-xl p-3 bg-slate-50/50 focus:bg-white focus:outline-indigo-500"
               value={inspectionDate}
               onChange={(e) => setInspectionDate(e.target.value)}
@@ -356,7 +383,7 @@ export default function ScheduleConsoleBatchClient({ batchId, initialUsers = [],
 
           <div>
             <label className="block text-[10px] font-black uppercase text-slate-500 mb-1">Designated Team Leader</label>
-            <select 
+            <select
               className="w-full text-xs font-bold border border-slate-300 rounded-xl p-3 bg-slate-50/50 focus:bg-white cursor-pointer"
               value={teamLeader}
               onChange={(e) => {
@@ -383,8 +410,8 @@ export default function ScheduleConsoleBatchClient({ batchId, initialUsers = [],
                 .map((ins, index) => (
                   <label key={`${ins.id}-${index}`} className="flex items-center text-xs space-x-2 p-1.5 hover:bg-white rounded-lg cursor-pointer justify-between">
                     <div className="flex items-center space-x-2">
-                      <input 
-                        type="checkbox" 
+                      <input
+                        type="checkbox"
                         className="rounded text-indigo-600 focus:ring-indigo-500 w-4 h-4 cursor-pointer"
                         checked={coInspectors.includes(ins.id)}
                         onChange={() => setCoInspectors(prev => prev.includes(ins.id) ? prev.filter(i => i !== ins.id) : [...prev, ins.id])}
@@ -407,8 +434,8 @@ export default function ScheduleConsoleBatchClient({ batchId, initialUsers = [],
                 .map((ins, index) => (
                   <label key={`${ins.id}-${index}`} className="flex items-center text-xs space-x-2 p-1.5 hover:bg-white rounded-lg cursor-pointer justify-between">
                     <div className="flex items-center space-x-2">
-                      <input 
-                        type="checkbox" 
+                      <input
+                        type="checkbox"
                         className="rounded text-amber-600 focus:ring-amber-500 w-4 h-4 cursor-pointer"
                         checked={traineeInspectors.includes(ins.id)}
                         onChange={() => {
@@ -517,7 +544,7 @@ export default function ScheduleConsoleBatchClient({ batchId, initialUsers = [],
         </div>
       </div>
 
-    {/* COLUMN 2: Map & Travel Radar */}
+      {/* COLUMN 2: Map & Travel Radar */}
       <div className="xl:col-span-5 bg-white p-5 rounded-2xl border border-slate-200 shadow-sm flex flex-col justify-between">
         <div>
           <h3 className="text-xs font-black uppercase tracking-wider text-slate-900 mb-3 flex items-center justify-between">
@@ -530,54 +557,54 @@ export default function ScheduleConsoleBatchClient({ batchId, initialUsers = [],
           </h3>
 
           <div className="h-[430px] w-full rounded-xl overflow-hidden border border-slate-300 relative z-0 mb-4 shadow-inner">
-          {isMounted ? (
-            <MapContainer
-              center={[centerLat, centerLng]}
-              zoom={5}
-              style={{ height: "100%", width: "100%" }}
-              className="w-full h-full"
-            >
-              <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
-              
-              {/* Auto-recenter and fit bounds to all assigned facilities */}
-              <MapBoundsHandler assignedFacilities={assignedFacilities} activeFacility={activeFacility} />
+            {isMounted ? (
+              <MapContainer
+                center={[centerLat, centerLng]}
+                zoom={5}
+                style={{ height: "100%", width: "100%" }}
+                className="w-full h-full"
+              >
+                <TileLayer url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
 
-              {/* Render markers for all facilities in the Batch Itinerary Queue */}
-              {assignedFacilities.map((fac, index) => {
-                const fLat = fac.latitude;
-                const fLng = fac.longitude;
-                
-                if (fLat == null || fLng == null) return null;
-                
-                const isSelected = fac.id === activeFacility?.id;
-                const pinColor = isSelected ? "#6366f1" : "#64748b";
+                {/* Auto-recenter and fit bounds to all assigned facilities */}
+                <MapBoundsHandler assignedFacilities={assignedFacilities} activeFacility={activeFacility} />
 
-                return (
-                  <Marker 
-                    key={`batch-marker-${fac.id}-${index}`}
-                    position={[fLat, fLng]} 
-                    icon={createColoredIcon(pinColor)}
-                  >
-                    <Popup>
-                      <div className="text-xs space-y-1">
-                        <strong className="text-indigo-900 font-bold">{fac.name}</strong><br />
-                        📍 {fac.address} ({fac.country})<br />
-                        <span className="text-[10px] text-slate-500 uppercase font-semibold">
-                          Type: {fac.facility_type || 'Standard Facility'}
-                        </span>
-                      </div>
-                    </Popup>
-                  </Marker>
-                );
-              })}
-            </MapContainer>
-          ) : (
-            <div className="flex items-center justify-center h-full bg-slate-100 text-slate-400 text-xs">Loading Map...</div>
-          )}
+                {/* Render markers for all facilities in the Batch Itinerary Queue */}
+                {assignedFacilities.map((fac, index) => {
+                  const fLat = fac.latitude;
+                  const fLng = fac.longitude;
+
+                  if (fLat == null || fLng == null) return null;
+
+                  const isSelected = fac.id === activeFacility?.id;
+                  const pinColor = isSelected ? "#6366f1" : "#64748b";
+
+                  return (
+                    <Marker
+                      key={`batch-marker-${fac.id}-${index}`}
+                      position={[fLat, fLng]}
+                      icon={createColoredIcon(pinColor)}
+                    >
+                      <Popup>
+                        <div className="text-xs space-y-1">
+                          <strong className="text-indigo-900 font-bold">{fac.name}</strong><br />
+                          📍 {fac.address} ({fac.country})<br />
+                          <span className="text-[10px] text-slate-500 uppercase font-semibold">
+                            Type: {fac.facility_type || 'Standard Facility'}
+                          </span>
+                        </div>
+                      </Popup>
+                    </Marker>
+                  );
+                })}
+              </MapContainer>
+            ) : (
+              <div className="flex items-center justify-center h-full bg-slate-100 text-slate-400 text-xs">Loading Map...</div>
+            )}
+          </div>
         </div>
-        </div>
 
-        <div className="pt-3 mt-4 border-t border-slate-200">
+        <div className="pt-3 mt-4 border-t border-slate-200 space-y-2.5">
           <button
             type="button"
             disabled={!inspectionDate || !teamLeader || assignedFacilities.length === 0 || submitting}
@@ -585,6 +612,15 @@ export default function ScheduleConsoleBatchClient({ batchId, initialUsers = [],
             className="w-full py-3.5 bg-indigo-600 hover:bg-indigo-700 disabled:bg-slate-200 text-white text-xs font-black uppercase rounded-xl shadow-md transition-all cursor-pointer"
           >
             {submitting ? 'Updating Batch Database...' : '💾 Save Changes & Re-Dispatch Batch'}
+          </button>
+
+          <button
+            type="button"
+            disabled={submitting}
+            onClick={handleDisbandBatch}
+            className="w-full py-2.5 bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 disabled:opacity-50 text-xs font-black uppercase rounded-xl transition-all cursor-pointer"
+          >
+            {submitting ? 'Processing...' : '🗑️ Disband Batch & Restore All Applications'}
           </button>
         </div>
       </div>

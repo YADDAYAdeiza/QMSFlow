@@ -3,9 +3,6 @@ export const dynamic = "force-dynamic";
 import React from "react";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
-import { db } from "@/db";
-import { users } from "@/db/schema";
-import { asc } from "drizzle-orm";
 import { createClient } from "@/utils/supabase/server";
 import WorkflowJumpClient from "@/components/LocalInspectionReports/admin/workflow-jump/WorkflowJumpClient";
 import { searchApplicationsForJump } from "@/lib/LocalInspectionReports/admin/workflow-jump/actions";
@@ -14,8 +11,9 @@ export default async function WorkflowJumpAdminPage() {
   let actingUserId = "SYSTEM_ADMIN";
   let actingUserName = "Admin Tester";
 
+  const supabase = await createClient();
+
   try {
-    const supabase = await createClient();
     const {
       data: { user },
     } = await supabase.auth.getUser();
@@ -27,18 +25,19 @@ export default async function WorkflowJumpAdminPage() {
     // Fallback to default test actor
   }
 
-  const [initialApplications, staffList] = await Promise.all([
+  const [initialApplications, usersResult] = await Promise.all([
     searchApplicationsForJump(""),
-    db
-      .select({
-        id: users.id,
-        name: users.name,
-        role: users.role,
-        division: users.division,
-      })
-      .from(users)
-      .orderBy(asc(users.name)),
+    supabase
+      .from("users")
+      .select("id, name, role, division")
+      .order("name", { ascending: true }),
   ]);
+
+  if (usersResult.error) {
+    console.error("Failed loading users from Supabase:", usersResult.error);
+  }
+
+  const staffList = usersResult.data ?? [];
 
   return (
     <main className="min-h-screen bg-slate-100 p-6 font-sans">

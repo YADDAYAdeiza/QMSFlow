@@ -263,6 +263,32 @@ export default function ScheduleConsoleClient({
     return scored.slice(0, 2).map(item => item.facility);
   }, [activeFacility, filteredFacilities, dynamicCoords]);
 
+  const availableNewProximals = useMemo(() => {
+    const existingIds = new Set(assignedFacilities.map(f => f?.id).filter(Boolean));
+    return closestTwoFacilities.filter(f => f && f.id && !existingIds.has(f.id));
+  }, [closestTwoFacilities, assignedFacilities]);
+
+  const canAddProximals = Boolean(activeFacility) && availableNewProximals.length > 0;
+
+  const handleAddFacilityAndProximals = () => {
+    if (!activeFacility || availableNewProximals.length === 0) return;
+
+    setAssignedFacilities(prev => {
+      const existingIds = new Set(prev.map(f => f?.id).filter(Boolean));
+      const candidates = [activeFacility, ...availableNewProximals];
+      const uniqueAdditions: FacilityOption[] = [];
+
+      for (const item of candidates) {
+        if (item && item.id && !existingIds.has(item.id) && !uniqueAdditions.some(u => u.id === item.id)) {
+          uniqueAdditions.push(item);
+          existingIds.add(item.id);
+        }
+      }
+
+      return uniqueAdditions.length > 0 ? [...prev, ...uniqueAdditions] : prev;
+    });
+  };
+
   const activeTravelInfo = useMemo(() => {
     const dist = calculateDistanceKm(NAFDAC_HQ_LAT, NAFDAC_HQ_LNG, centerLat, centerLng);
     const logistics = getTravelLogistics(dist, activeFacility?.country || "International Hub");
@@ -309,6 +335,13 @@ export default function ScheduleConsoleClient({
         inspectors: inspectorPayload,
         facilities: assignedFacilities.map(f => f.id),
       };
+
+      console.log("📤 [Client] Sending facilities to batch route:", {
+        endpoint,
+        method,
+        facilities: payload.facilities,
+        count: payload.facilities.length,
+      });
 
       const response = await fetch(endpoint, {
         method,
@@ -529,17 +562,9 @@ export default function ScheduleConsoleClient({
 
               <button
                 type="button"
-                disabled={!activeFacility}
-                onClick={() => {
-                  if (!activeFacility) return;
-                  const facilitiesToAdd = [activeFacility, ...closestTwoFacilities];
-                  setAssignedFacilities(prev => {
-                    const existingIds = new Set(prev.map(f => f.id));
-                    const newItems = facilitiesToAdd.filter(f => f && !existingIds.has(f.id));
-                    return [...prev, ...newItems];
-                  });
-                }}
-                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-200 text-white text-xs font-bold rounded-xl transition-all cursor-pointer shadow-sm"
+                disabled={!canAddProximals}
+                onClick={handleAddFacilityAndProximals}
+                className="w-full py-2.5 bg-slate-900 hover:bg-slate-800 disabled:bg-slate-200 disabled:text-slate-400 disabled:cursor-not-allowed text-white text-xs font-bold rounded-xl transition-all cursor-pointer shadow-sm"
               >
                 ⚡ Add Facility + Proximals (3-Batch)
               </button>

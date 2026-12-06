@@ -2,6 +2,7 @@ import Link from "next/link";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import WorkspaceTabs from "@/components/LocalInspectionReports/WorkspaceTabs";
+import { normalizeUserRole } from "@/lib/auth/rbac";
 
 export default async function LocalInspectionReportsPage() {
   const cookieStore = await cookies();
@@ -45,24 +46,22 @@ export default async function LocalInspectionReportsPage() {
   }
 
   // Access control & dynamic routing checks
-  const isDDD = userRecord?.role === "Divisional Deputy Director";
-  const isDirector =
-    userRecord?.role === "Director" ||
-    (typeof userRecord?.role === "string" &&
-      userRecord.role.includes("Director") &&
-      !userRecord.role.includes("Deputy") &&
-      !userRecord.role.includes("Divisional"));
+  const normalizedRole = normalizeUserRole(userRecord?.role);
+  const isAdmin = normalizedRole === "ADMIN";
+  const isDDD = normalizedRole === "DIVISIONAL_DEPUTY_DIRECTOR";
+  const isDirector = normalizedRole === "DIRECTOR";
+  const canAccessDirectorWorkspace = isDirector || isAdmin;
 
   let schedulesHref: string | null = null;
   if (isDDD) {
     schedulesHref = "/LocalInspectionReports/ddd/schedule/inbox";
-  } else if (isDirector) {
+  } else if (canAccessDirectorWorkspace) {
     schedulesHref = "/LocalInspectionReports/Director/schedules";
   }
 
   const isLOD =
     userRecord?.division === "LOD" ||
-    userRecord?.role === "LOD" ||
+    normalizedRole === "LOD" ||
     userRecord?.directorate === "LOD";
 
   // Hub Content Block
@@ -125,7 +124,7 @@ export default async function LocalInspectionReportsPage() {
       </section>
 
       {/* Director Workspace (Before Module Workspaces) */}
-      {isDirector && (
+      {canAccessDirectorWorkspace && (
         <section className="space-y-3">
           <div className="flex items-center gap-2">
             <h2 className="text-xs font-black uppercase tracking-widest text-emerald-700">
@@ -146,7 +145,7 @@ export default async function LocalInspectionReportsPage() {
                     🗂️
                   </div>
                   <span className="text-[10px] font-black uppercase tracking-wider bg-emerald-100 text-emerald-800 px-2 py-0.5 rounded">
-                    Director
+                    {isAdmin && !isDirector ? "Director / Admin" : "Director"}
                   </span>
                 </div>
                 <h3 className="text-base font-bold text-slate-900 group-hover:text-emerald-700 transition-colors">
