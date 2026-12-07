@@ -3,29 +3,32 @@
 
 import { useState, useEffect, useRef } from "react";
 
-export type QualitySystemKey = 
-  | 'pqs' 
-  | 'personnel' 
-  | 'premises_equipment' 
-  | 'qualification_validation' 
-  | 'material_management' 
+export type QualitySystemKey =
+  | 'pqs'
+  | 'personnel'
+  | 'premises_equipment'
+  | 'qualification_validation'
+  | 'material_management'
   | 'laboratory_control';
 
-export type RootCauseCategory = 
-  | 'SOP_Deficit' 
-  | 'Training_Failure' 
-  | 'Equipment_Breakdown' 
-  | 'Design_Flaw' 
-  | 'Human_Error' 
-  | 'Vendor_Issue' 
+export type RootCauseCategory =
+  | 'SOP_Deficit'
+  | 'Training_Failure'
+  | 'Equipment_Breakdown'
+  | 'Design_Flaw'
+  | 'Human_Error'
+  | 'Vendor_Issue'
   | 'Other';
 
 export interface Observation {
   id: string;
   severity: "critical" | "major" | "other";
-  system_category: QualitySystemKey; // Operational Sub-domain
+  system_category: QualitySystemKey | string;
   text: string;
-  root_cause_category?: RootCauseCategory | ""; // Root Cause Taxonomy
+  root_cause_category?: RootCauseCategory | string;
+  pics_reference?: string;
+  nafdac_gmp_2021_reference?: string;
+  nafdac_cgmp_reg_2021_reference?: string;
 }
 
 export interface ChecklistData {
@@ -36,7 +39,7 @@ export interface ChecklistData {
   inspected_site_name: string;
   notificationEmail?: string;
   site_contact_details: { phone: string; email: string; website: string };
-  
+
   // Geolocation Fields
   latitude?: number | string | null;
   longitude?: number | string | null;
@@ -65,7 +68,7 @@ export interface ChecklistData {
   other_count: number;
   observations: Observation[];
   final_recommendation: string;
-  
+
   // Analytics Tracking Stamps
   capa_first_submitted_at?: string;
   capa_approved_at?: string;
@@ -73,14 +76,14 @@ export interface ChecklistData {
 }
 
 interface ChecklistFormProps {
-  initialData?: Partial<ChecklistData> & Record<string, any> | null;  
-  scheduledDate?: string; 
+  initialData?: Partial<ChecklistData> & Record<string, any> | null;
+  scheduledDate?: string;
   leadInspectorName?: string;
   coInspectors?: string[] | string;
   traineeInspectors?: string[] | string;
   currentInspector?: string;
   onSave: (data: ChecklistData) => void | Promise<void>;
-  onSaveDraft?: (data: ChecklistData) => void | Promise<void>; 
+  onSaveDraft?: (data: ChecklistData) => void | Promise<void>;
   onChange?: (data: ChecklistData) => void;
   isReadOnly?: boolean;
 }
@@ -108,7 +111,6 @@ const resolveInitialInspector = (data?: Record<string, any> | null, fallbackInsp
   return data?.lead_inspector || data?.leadInspector || data?.inspector_name || fallbackInspector || "";
 };
 
-// Helper to ensure inspector/trainee lists are cleanly parsed as string arrays
 const parseInspectorList = (val: any): string[] => {
   if (Array.isArray(val)) return val.map(v => String(v).trim()).filter(Boolean);
   if (typeof val === 'string' && val.trim()) {
@@ -117,16 +119,23 @@ const parseInspectorList = (val: any): string[] => {
   return [];
 };
 
-export default function InspectionChecklistForm({ 
-  initialData, 
+const normalizeSeverity = (val: any): "critical" | "major" | "other" => {
+  const s = String(val || "other").toLowerCase();
+  if (s === "critical") return "critical";
+  if (s === "major") return "major";
+  return "other";
+};
+
+export default function InspectionChecklistForm({
+  initialData,
   scheduledDate,
   leadInspectorName,
   coInspectors,
   traineeInspectors,
-  onSave, 
-  onSaveDraft, 
+  onSave,
+  onSaveDraft,
   onChange,
-  isReadOnly = false 
+  isReadOnly = false
 }: ChecklistFormProps) {
   const [activeTab, setActiveTab] = useState<1 | 2 | 3>(1);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
@@ -140,21 +149,22 @@ export default function InspectionChecklistForm({
   const [newObsRootCause, setNewObsRootCause] = useState<string>("SOP Deficit");
   const [newObsText, setNewObsText] = useState<string>("");
 
-  // Helper to normalize observations with new schema guarantees
   const normalizeObservations = (obsArray: any[]): Observation[] => {
     if (!Array.isArray(obsArray)) return [];
     return obsArray.map(item => ({
-      id: item.id || crypto.randomUUID(),
-      severity: item.severity || "major",
-      system_category: item.system_category || "pqs",
-      text: item.text || "",
-      root_cause_category: item.root_cause_category || ""
+      id: item?.id ? String(item.id) : crypto.randomUUID(),
+      severity: normalizeSeverity(item?.severity),
+      system_category: item?.system_category || item?.quality_system || item?.qualitySystem || "pqs",
+      text: item?.text || item?.observation_text || "",
+      root_cause_category: item?.root_cause_category || item?.rootCauseCategory || "",
+      pics_reference: item?.pics_reference || item?.picsReference || item?.reference || "",
+      nafdac_gmp_2021_reference: item?.nafdac_gmp_2021_reference || item?.nafdacGmp2021Reference || "",
+      nafdac_cgmp_reg_2021_reference: item?.nafdac_cgmp_reg_2021_reference || item?.nafdacCgmpReg2021Reference || "",
     }));
   };
 
   const [formData, setFormData] = useState<ChecklistData>(() => {
     const resolvedEmail = resolveInitialEmail(initialData);
-
     const initialCoList = parseInspectorList(initialData?.co_inspectors || initialData?.coInspectors);
     const initialTraineeList = parseInspectorList(
       initialData?.trainee_inspectors ?? initialData?.trainees ?? initialData?.traineeInspectors
@@ -171,35 +181,25 @@ export default function InspectionChecklistForm({
         email: resolvedEmail,
         website: initialData?.site_contact_details?.website || initialData?.website || ""
       },
-      
-      // Initialize Coordinates
       latitude: initialData?.latitude ?? initialData?.facility?.latitude ?? "",
       longitude: initialData?.longitude ?? initialData?.facility?.longitude ?? "",
-
       activities_carried_out: Array.isArray(initialData?.activities_carried_out) ? initialData.activities_carried_out : [],
       vicinity_assessment: initialData?.vicinity_assessment || "",
       lead_inspector: resolveInitialInspector(initialData, leadInspectorName),
-      
-      // Fallback: If initialData has items, use them; otherwise fallback to props
       co_inspectors: initialCoList.length > 0 ? initialCoList : parseInspectorList(coInspectors),
       trainees: initialTraineeList.length > 0 ? initialTraineeList : parseInspectorList(traineeInspectors),
-    
-      
       historical_baseline: initialData?.historical_baseline || { prev_date_type: "", prev_team: "", past_capa_status: "", major_changes: "" },
-      
       pqs_score: initialData?.pqs_score ?? 100, pqs_notes: initialData?.pqs_notes || "",
       personnel_score: initialData?.personnel_score ?? 100, personnel_notes: initialData?.personnel_notes || "",
       premises_equipment_score: initialData?.premises_equipment_score ?? 100, premises_equipment_notes: initialData?.premises_equipment_notes || "",
       qualification_validation_score: initialData?.qualification_validation_score ?? 100, qualification_validation_notes: initialData?.qualification_validation_notes || "",
       material_management_score: initialData?.material_management_score ?? 100, material_management_notes: initialData?.material_management_notes || "",
       laboratory_control_score: initialData?.laboratory_control_score ?? 100, laboratory_control_notes: initialData?.laboratory_control_notes || "",
-
       critical_count: initialData?.critical_count ?? 0,
       major_count: initialData?.major_count ?? 0,
       other_count: initialData?.other_count ?? 0,
       observations: normalizeObservations(initialData?.observations),
       final_recommendation: initialData?.final_recommendation || "PENDING",
-
       capa_first_submitted_at: initialData?.capa_first_submitted_at || "",
       capa_approved_at: initialData?.capa_approved_at || "",
       rework_cycle_count: initialData?.rework_cycle_count ?? 0,
@@ -208,14 +208,12 @@ export default function InspectionChecklistForm({
 
   const lastEmittedDataRef = useRef<ChecklistData | null>(null);
 
-  // Sync leadInspectorName prop
   useEffect(() => {
     if (leadInspectorName && !formData.lead_inspector) {
       setFormData(prev => ({ ...prev, lead_inspector: leadInspectorName }));
     }
   }, [leadInspectorName, formData.lead_inspector]);
 
-  // Sync coInspectors and traineeInspectors props if loaded asynchronously
   useEffect(() => {
     setFormData(prev => {
       let updated = false;
@@ -245,7 +243,6 @@ export default function InspectionChecklistForm({
 
     if (!isEcho) {
       const resolvedEmail = resolveInitialEmail(initialData);
-
       const parsedInitialCo = parseInspectorList(initialData.co_inspectors);
       const parsedInitialTrainees = parseInspectorList(initialData.trainees ?? initialData.traineeInspectors);
 
@@ -254,11 +251,11 @@ export default function InspectionChecklistForm({
         ...initialData,
         inspected_site_name: initialData.inspected_site_name || initialData.company_name || prev.inspected_site_name,
         lead_inspector: resolveInitialInspector(initialData, leadInspectorName) || prev.lead_inspector,
-        co_inspectors: parsedInitialCo.length > 0 
-          ? parsedInitialCo 
+        co_inspectors: parsedInitialCo.length > 0
+          ? parsedInitialCo
           : (prev.co_inspectors.length > 0 ? prev.co_inspectors : parseInspectorList(coInspectors)),
-        trainees: parsedInitialTrainees.length > 0 
-          ? parsedInitialTrainees 
+        trainees: parsedInitialTrainees.length > 0
+          ? parsedInitialTrainees
           : (prev.trainees.length > 0 ? prev.trainees : parseInspectorList(traineeInspectors)),
         notificationEmail: resolvedEmail || prev.notificationEmail,
         site_contact_details: {
@@ -290,10 +287,9 @@ export default function InspectionChecklistForm({
     }
   }, [formData, onChange]);
 
-  // Handlers for dynamic Co-Inspectors and Trainees
   const handleInspectorChange = (
-    type: 'co_inspectors' | 'trainees', 
-    index: number, 
+    type: 'co_inspectors' | 'trainees',
+    index: number,
     value: string
   ) => {
     if (isReadOnly) return;
@@ -313,7 +309,7 @@ export default function InspectionChecklistForm({
   };
 
   const removeInspectorField = (
-    type: 'co_inspectors' | 'trainees', 
+    type: 'co_inspectors' | 'trainees',
     index: number
   ) => {
     if (isReadOnly) return;
@@ -323,7 +319,6 @@ export default function InspectionChecklistForm({
     }));
   };
 
-  // Geolocation Handler
   const handleGeolocate = () => {
     if (isReadOnly) return;
     setGeoError(null);
@@ -370,8 +365,8 @@ export default function InspectionChecklistForm({
       const current = prev.activities_carried_out;
       return {
         ...prev,
-        activities_carried_out: current.includes(activity) 
-          ? current.filter(a => a !== activity) 
+        activities_carried_out: current.includes(activity)
+          ? current.filter(a => a !== activity)
           : [...current, activity]
       };
     });
@@ -383,9 +378,9 @@ export default function InspectionChecklistForm({
     const uniqueId = crypto.randomUUID();
     const severityUpper = String(newObsSeverity).toUpperCase();
 
-    const newObs = { 
-      id: uniqueId, 
-      severity: newObsSeverity, 
+    const newObs = {
+      id: uniqueId,
+      severity: newObsSeverity,
       system_category: newObsSystem,
       quality_system: newObsSystem,
       qualitySystem: newObsSystem,
@@ -394,7 +389,7 @@ export default function InspectionChecklistForm({
       root_cause_category: newObsRootCause || "Uncategorized",
       rootCauseCategory: newObsRootCause || "Uncategorized",
     } as unknown as Observation;
-    
+
     setFormData(prev => ({
       ...prev,
       observations: [...prev.observations, newObs],
@@ -403,7 +398,6 @@ export default function InspectionChecklistForm({
       other_count: (severityUpper === "OTHER" || severityUpper === "MINOR") ? prev.other_count + 1 : prev.other_count,
     }));
 
-    // Reset input fields
     setNewObsText("");
     setNewObsRootCause("SOP Deficit");
   };
@@ -431,12 +425,16 @@ export default function InspectionChecklistForm({
 
       const data = await res.json();
       if (data.success && data.enhancedFields) {
+        const normalizedAiObs = Array.isArray(data.enhancedFields.observations)
+          ? normalizeObservations(data.enhancedFields.observations)
+          : undefined;
+
         setFormData(prev => ({
           ...prev,
           ...data.enhancedFields,
-          observations: data.enhancedFields.observations || prev.observations
+          observations: normalizedAiObs ?? prev.observations,
         }));
-        alert("AI successfully fleshed out and professionalized the report notes! You can now review and make any final edits.");
+        alert("AI successfully fleshed out and professionalized the report notes with PIC/S & NAFDAC references! You can now review and make any final edits.");
       } else {
         throw new Error(data.error || "Synthesis failed.");
       }
@@ -522,7 +520,7 @@ export default function InspectionChecklistForm({
             <h3 className="text-xs font-semibold text-blue-400 uppercase tracking-wider">
               1.1 Primary Audit Metadata & Team Details
             </h3>
-            
+
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs text-slate-400 mb-1 font-medium">Report Doc Number</label>
@@ -722,7 +720,7 @@ export default function InspectionChecklistForm({
             <h3 className="text-xs font-semibold text-blue-400 uppercase tracking-wider">
               1.2 Scope & Historical Baseline
             </h3>
-            
+
             <div>
               <label className="block text-xs text-slate-400 mb-2 font-medium">Activities Evaluated</label>
               <div className="flex flex-wrap gap-2">
@@ -732,7 +730,7 @@ export default function InspectionChecklistForm({
                     <label
                       key={act}
                       className={`flex items-center gap-2 text-xs px-3 py-1.5 rounded-md border font-medium transition cursor-pointer select-none ${
-                        active 
+                        active
                           ? "bg-blue-600/30 border-blue-500 text-blue-300"
                           : "bg-slate-900 border-slate-700 text-slate-400 hover:border-slate-500"
                       } ${isReadOnly ? "cursor-not-allowed opacity-60" : ""}`}
@@ -803,7 +801,6 @@ export default function InspectionChecklistForm({
       {/* Tab 3: Synthesis, Observations & Submit */}
       {activeTab === 3 && (
         <div className="space-y-6 animate-fadeIn">
-          {/* Add Observation Form */}
           {!isReadOnly && (
             <div className="bg-slate-950 p-4 rounded-lg border border-slate-800 space-y-3 my-4">
               <h4 className="text-xs font-semibold text-blue-400 uppercase tracking-wider">
@@ -811,7 +808,6 @@ export default function InspectionChecklistForm({
               </h4>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-                {/* Quality System Domain */}
                 <div>
                   <label className="block text-[11px] text-slate-400 mb-1">Quality System Domain</label>
                   <select
@@ -828,7 +824,6 @@ export default function InspectionChecklistForm({
                   </select>
                 </div>
 
-                {/* Severity Classification */}
                 <div>
                   <label className="block text-[11px] text-slate-400 mb-1">Severity</label>
                   <select
@@ -842,7 +837,6 @@ export default function InspectionChecklistForm({
                   </select>
                 </div>
 
-                {/* Root Cause Category */}
                 <div>
                   <label className="block text-[11px] text-slate-400 mb-1">Root Cause Category</label>
                   <select
@@ -861,7 +855,6 @@ export default function InspectionChecklistForm({
                 </div>
               </div>
 
-              {/* Finding Narrative Textarea */}
               <div>
                 <label className="block text-[11px] text-slate-400 mb-1">Deficit Description</label>
                 <textarea
@@ -885,7 +878,7 @@ export default function InspectionChecklistForm({
             </div>
           )}
 
-          {/* Logged Observations Table */}
+          {/* Logged Observations List */}
           <div className="bg-slate-800/40 border border-slate-700/60 p-4 rounded-lg space-y-3">
             <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
               Recorded Audit Findings ({formData.observations.length})
@@ -899,13 +892,16 @@ export default function InspectionChecklistForm({
                   const sev = String(obs.severity || "OTHER").toLowerCase();
                   const sys = obs.quality_system || obs.qualitySystem || obs.system_category || "General Quality System";
                   const rootCat = obs.root_cause_category || obs.rootCauseCategory;
+                  const picsRef = obs.pics_reference || obs.picsReference;
+                  const gmp2021Ref = obs.nafdac_gmp_2021_reference || obs.nafdacGmp2021Reference;
+                  const cgmp2021Ref = obs.nafdac_cgmp_reg_2021_reference || obs.nafdacCgmpReg2021Reference;
 
                   return (
                     <div key={obs.id} className="bg-slate-900 border border-slate-800 p-3 rounded-md flex justify-between items-start gap-3">
-                      <div className="space-y-1">
-                        <div className="flex items-center gap-2">
+                      <div className="space-y-1.5">
+                        <div className="flex flex-wrap items-center gap-2">
                           <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded border ${
-                            sev === "critical" 
+                            sev === "critical"
                               ? "bg-rose-950/60 border-rose-500/40 text-rose-400"
                               : sev === "major"
                               ? "bg-amber-950/60 border-amber-500/40 text-amber-400"
@@ -921,6 +917,13 @@ export default function InspectionChecklistForm({
                           )}
                         </div>
                         <p className="text-xs text-slate-200">{obs.text || obs.observation_text}</p>
+                        {(picsRef || gmp2021Ref || cgmp2021Ref) && (
+                          <div className="text-[10px] font-mono text-slate-400 space-y-0.5 pt-1 border-t border-slate-800">
+                            {picsRef && <p><span className="text-emerald-400">PIC/S:</span> {picsRef}</p>}
+                            {gmp2021Ref && <p><span className="text-amber-400">NAFDAC GMP 2021:</span> {gmp2021Ref}</p>}
+                            {cgmp2021Ref && <p><span className="text-sky-400">NAFDAC cGMP Reg 2021:</span> {cgmp2021Ref}</p>}
+                          </div>
+                        )}
                       </div>
 
                       {!isReadOnly && (

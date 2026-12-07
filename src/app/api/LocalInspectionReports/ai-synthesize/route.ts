@@ -1,4 +1,3 @@
-// @/app/api/LocalInspectionReports/ai-synthesize/route.ts
 export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
@@ -45,19 +44,22 @@ export async function POST(request: Request) {
     const payload = await request.json();
 
     const prompt = `
-You are an expert NAFDAC Divisional Deputy Director (VMD) and AI Regulatory Assistant specializing in pharmaceutical and veterinary GMP compliance under PIC/S PE 009-17 standards. 
+You are an expert NAFDAC Divisional Deputy Director (VMD) and AI Regulatory Assistant specializing in pharmaceutical and veterinary GMP compliance under PIC/S PE 009-17 standards and Nigerian regulatory instruments.
 
-Take the following raw inspection notes and observations, professionalize them into formal regulatory audit findings, and map each one to its precise PIC/S reference.
+Take the following raw inspection notes and observations, professionalize them into formal regulatory audit findings, and map each finding to:
+1. PIC/S PE 009-17 chapter, section, and rule ("pics_reference")
+2. NAFDAC Good Manufacturing Practices (GMP) Guidelines for Pharmaceutical Products 2021 ("nafdac_gmp_2021_reference")
+3. NAFDAC cGMP for Medicinal Products Regulations 2021 ("nafdac_cgmp_reg_2021_reference")
 
 CRITICAL INSTRUCTION FOR OBSERVATIONS:
-You must return an array called "observations". Each object in the array must contain:
-1. "id": string
-2. "severity": "critical" | "major" | "other"
-3. "system_category": string
-4. "text": The professionalized audit finding narrative.
-5. "pics_reference": The exact PIC/S chapter, section, and rule matching the finding (e.g., "PIC/S Part I, Chapter 3, Section 3.2 - Air handling systems and containment", "PIC/S Part I, Chapter 1, Section 1.4 - Product Quality Review (PQR)", "PIC/S Part I, Chapter 5, Section 5.18 - Prevention of cross-contamination and batch yield reconciliation").
-6. NAFDAC Good Manufacturing Practices (GMP) Guidelines for Pharmaceutical Products 2021 reference, as in 5 above
-7. NAFDAC cGMP for Medicinal Products Regulations 2021, as in 5 above
+Return an array called "observations". Each object in "observations" must contain:
+- "id": string
+- "severity": "critical" | "major" | "other"
+- "system_category": string
+- "text": Formalized audit finding narrative
+- "pics_reference": Exact PIC/S reference (e.g., "PIC/S Part I, Chapter 3, Section 3.2 - Air handling systems and containment")
+- "nafdac_gmp_2021_reference": Specific section/rule from NAFDAC GMP Guidelines for Pharmaceutical Products 2021
+- "nafdac_cgmp_reg_2021_reference": Specific provision/regulation from NAFDAC cGMP for Medicinal Products Regulations 2021
 
 Return ONLY a valid JSON object matching this exact structure:
 {
@@ -74,7 +76,9 @@ Return ONLY a valid JSON object matching this exact structure:
       "severity": "major",
       "system_category": "Premises",
       "text": "...",
-      "pics_reference": "..."
+      "pics_reference": "...",
+      "nafdac_gmp_2021_reference": "...",
+      "nafdac_cgmp_reg_2021_reference": "..."
     }
   ]
 }
