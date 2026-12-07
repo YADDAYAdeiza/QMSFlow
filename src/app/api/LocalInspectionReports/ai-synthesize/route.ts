@@ -55,7 +55,9 @@ You must return an array called "observations". Each object in the array must co
 2. "severity": "critical" | "major" | "other"
 3. "system_category": string
 4. "text": The professionalized audit finding narrative.
-
+5. "pics_reference": The exact PIC/S chapter, section, and rule matching the finding (e.g., "PIC/S Part I, Chapter 3, Section 3.2 - Air handling systems and containment", "PIC/S Part I, Chapter 1, Section 1.4 - Product Quality Review (PQR)", "PIC/S Part I, Chapter 5, Section 5.18 - Prevention of cross-contamination and batch yield reconciliation").
+6. NAFDAC Good Manufacturing Practices (GMP) Guidelines for Pharmaceutical Products 2021 reference, as in 5 above
+7. NAFDAC cGMP for Medicinal Products Regulations 2021, as in 5 above
 
 Return ONLY a valid JSON object matching this exact structure:
 {
@@ -72,7 +74,7 @@ Return ONLY a valid JSON object matching this exact structure:
       "severity": "major",
       "system_category": "Premises",
       "text": "...",
-      
+      "pics_reference": "..."
     }
   ]
 }
