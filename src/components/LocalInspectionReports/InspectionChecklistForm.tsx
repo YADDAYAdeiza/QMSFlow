@@ -424,6 +424,8 @@ export default function InspectionChecklistForm({
       });
 
       const data = await res.json();
+      console.log("AI observations:", data.enhancedFields?.observations);
+
       if (data.success && data.enhancedFields) {
         const normalizedAiObs = Array.isArray(data.enhancedFields.observations)
           ? normalizeObservations(data.enhancedFields.observations)
