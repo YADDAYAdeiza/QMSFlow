@@ -72,7 +72,7 @@ Return ONLY a valid JSON object matching this exact structure:
       "severity": "major",
       "system_category": "Premises",
       "text": "...",
-      "pics_reference": "..."
+      
     }
   ]
 }
