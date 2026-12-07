@@ -209,15 +209,16 @@ export default function GMPReportStructuredView({
         <table className="w-full border-collapse border border-black text-xs">
           <thead>
             <tr className="bg-slate-100 border-b border-black text-left">
-              <th className="border-r border-black p-2 w-24 text-center">Class</th>
+              <th className="border-r border-black p-2 w-20 text-center">Class</th>
               <th className="border-r border-black p-2">Audit Narrative / Observation Finding</th>
-              <th className="p-2 w-2/5">Regulatory References (PIC/S & NAFDAC)</th>
+              <th className="border-r border-black p-2 w-1/4">Reference (PIC/S Guide)</th>
+              <th className="p-2 w-1/4">Reference (NAFDAC GMP Guide)</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-black">
             {observations.length === 0 ? (
               <tr>
-                <td colSpan={3} className="p-4 text-center text-slate-500 italic">
+                <td colSpan={4} className="p-4 text-center text-slate-500 italic">
                   No deficiencies or observations logged.
                 </td>
               </tr>
@@ -228,7 +229,6 @@ export default function GMPReportStructuredView({
                 const picsRef = obs.pics_reference || obs.picsReference || obs.reference || "";
                 const gmp2021Ref = obs.nafdac_gmp_2021_reference || obs.nafdacGmp2021Reference || "";
                 const cgmp2021Ref = obs.nafdac_cgmp_reg_2021_reference || obs.nafdacCgmpReg2021Reference || "";
-                const hasAnyRef = Boolean(picsRef || gmp2021Ref || cgmp2021Ref);
 
                 return (
                   <tr key={obs.id || idx} className="align-top">
@@ -244,21 +244,18 @@ export default function GMPReportStructuredView({
                     <td className="border-r border-black p-2 text-slate-900 leading-relaxed">
                       {textDesc}
                     </td>
+                    <td className="border-r border-black p-2 font-mono text-[10px] text-slate-700 bg-slate-50/50">
+                      {picsRef || "PIC/S Part I / II (Standard Compliance)"}
+                    </td>
                     <td className="p-2 font-mono text-[10px] text-slate-700 bg-slate-50/50 space-y-1">
-                      {hasAnyRef ? (
-                        <>
-                          {picsRef && (
-                            <p><span className="font-bold text-slate-900">PIC/S PE 009-17:</span> {picsRef}</p>
-                          )}
-                          {gmp2021Ref && (
-                            <p><span className="font-bold text-slate-900">NAFDAC GMP Guidelines (2021):</span> {gmp2021Ref}</p>
-                          )}
-                          {cgmp2021Ref && (
-                            <p><span className="font-bold text-slate-900">NAFDAC cGMP Regulations (2021):</span> {cgmp2021Ref}</p>
-                          )}
-                        </>
-                      ) : (
-                        <span>PIC/S Part I / II (Standard Compliance)</span>
+                      {gmp2021Ref && (
+                        <p><span className="font-semibold text-slate-900">GMP Guidelines (2021):</span> {gmp2021Ref}</p>
+                      )}
+                      {cgmp2021Ref && (
+                        <p><span className="font-semibold text-slate-900">cGMP Regulations (2021):</span> {cgmp2021Ref}</p>
+                      )}
+                      {!gmp2021Ref && !cgmp2021Ref && (
+                        <span>NAFDAC GMP Guidelines / cGMP Regs 2021</span>
                       )}
                     </td>
                   </tr>
