@@ -1,7 +1,7 @@
 // src/components/LocalInspectionReports/GMPReportStructuredView.tsx
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useEffect, useRef, useState, useCallback } from "react";
 
 interface GMPReportStructuredViewProps {
   checklistSnapshot: any;
@@ -64,11 +64,53 @@ function EditableNarrativeBlock({
 }: EditableNarrativeBlockProps) {
   const editorRef = useRef<HTMLDivElement | null>(null);
   const [isFocused, setIsFocused] = useState(false);
+  const [activeTable, setActiveTable] = useState<HTMLTableElement | null>(null);
+  const [activeRow, setActiveRow] = useState<HTMLTableRowElement | null>(null);
+  const [activeCell, setActiveCell] = useState<HTMLTableCellElement | null>(null);
 
   const effectiveHtml =
     typeof htmlValue === "string" && htmlValue.trim().length > 0
       ? htmlValue
       : plainTextToHtml(fallbackText);
+
+  const syncTableSelection = useCallback(() => {
+    const editorEl = editorRef.current;
+    const selection = typeof window !== "undefined" ? window.getSelection() : null;
+    if (!editorEl) return;
+
+    if (selection && selection.rangeCount > 0) {
+      let node: Node | null = selection.getRangeAt(0).startContainer;
+      if (node.nodeType === Node.TEXT_NODE) {
+        node = node.parentElement;
+      }
+
+      if (node instanceof Element && editorEl.contains(node)) {
+        const tableEl = node.closest("table") as HTMLTableElement | null;
+        const cellEl = node.closest("td, th") as HTMLTableCellElement | null;
+        const rowEl =
+          (cellEl?.parentElement instanceof HTMLTableRowElement
+            ? cellEl.parentElement
+            : (node.closest("tr") as HTMLTableRowElement | null)) || null;
+
+        if (tableEl) {
+          setActiveTable(tableEl);
+          setActiveRow(rowEl || tableEl.rows[tableEl.rows.length - 1] || null);
+          setActiveCell(
+            cellEl ||
+              rowEl?.cells[rowEl.cells.length - 1] ||
+              tableEl.rows[0]?.cells[0] ||
+              null
+          );
+          return;
+        }
+      }
+    }
+
+    const firstTable = editorEl.querySelector("table") as HTMLTableElement | null;
+    if (firstTable) {
+      setActiveTable(prev => (prev && editorEl.contains(prev) ? prev : firstTable));
+    }
+  }, []);
 
   useEffect(() => {
     const el = editorRef.current;
@@ -78,10 +120,170 @@ function EditableNarrativeBlock({
     }
   }, [effectiveHtml, isFocused]);
 
+  useEffect(() => {
+    if (!isFocused) return;
+    const handleSelectionChange = () => syncTableSelection();
+    document.addEventListener("selectionchange", handleSelectionChange);
+    return () => document.removeEventListener("selectionchange", handleSelectionChange);
+  }, [isFocused, syncTableSelection]);
+
   const runCommand = (command: string, value?: string) => {
     if (!isEditable) return;
     editorRef.current?.focus();
     document.execCommand(command, false, value);
+    syncTableSelection();
+    if (editorRef.current) {
+      onChangeHtml(editorRef.current.innerHTML);
+    }
+  };
+
+  const insertTable = () => {
+    if (!isEditable || !editorRef.current) return;
+    editorRef.current.focus();
+
+    const tableHtml = `
+      <table>
+        <thead>
+          <tr>
+            <th>Item</th>
+            <th>Details</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><br></td>
+            <td><br></td>
+          </tr>
+        </tbody>
+      </table>
+      <p><br></p>
+    `;
+
+    document.execCommand("insertHTML", false, tableHtml);
+    syncTableSelection();
+    if (editorRef.current) {
+      onChangeHtml(editorRef.current.innerHTML);
+    }
+  };
+
+  const resolveTargetTableAndRow = (): {
+    tableEl: HTMLTableElement | null;
+    rowEl: HTMLTableRowElement | null;
+    cellEl: HTMLTableCellElement | null;
+  } => {
+    const editorEl = editorRef.current;
+    const tableEl =
+      activeTable && editorEl?.contains(activeTable)
+        ? activeTable
+        : (editorEl?.querySelector("table") as HTMLTableElement | null);
+
+    if (!tableEl) {
+      return { tableEl: null, rowEl: null, cellEl: null };
+    }
+
+    const rowEl =
+      activeRow && tableEl.contains(activeRow)
+        ? activeRow
+        : tableEl.rows[tableEl.rows.length - 1] || null;
+
+    const cellEl =
+      activeCell && tableEl.contains(activeCell)
+        ? activeCell
+        : rowEl?.cells[rowEl.cells.length - 1] || null;
+
+    return { tableEl, rowEl, cellEl };
+  };
+
+  const insertRowRelative = (position: "above" | "below") => {
+    if (!isEditable) return;
+    const { tableEl, rowEl } = resolveTargetTableAndRow();
+    if (!tableEl || !rowEl || !rowEl.parentNode) return;
+
+    const cellCount = Math.max(1, rowEl.cells.length);
+    const newRow = document.createElement("tr");
+
+    for (let i = 0; i < cellCount; i++) {
+      const sourceCell = rowEl.cells[i];
+      const tagName = sourceCell?.tagName === "TH" ? "th" : "td";
+      const newCell = document.createElement(tagName);
+      newCell.innerHTML = "<br>";
+      if (sourceCell?.getAttribute("style")) {
+        newCell.setAttribute("style", sourceCell.getAttribute("style")!);
+      }
+      if (sourceCell?.className) {
+        newCell.className = sourceCell.className;
+      }
+      newRow.appendChild(newCell);
+    }
+
+    if (position === "above") {
+      rowEl.parentNode.insertBefore(newRow, rowEl);
+    } else {
+      rowEl.parentNode.insertBefore(newRow, rowEl.nextSibling);
+    }
+
+    setActiveTable(tableEl);
+    setActiveRow(newRow);
+    const firstCell = newRow.cells[0] || null;
+    setActiveCell(firstCell);
+
+    if (firstCell && typeof window !== "undefined") {
+      const range = document.createRange();
+      range.setStart(firstCell, 0);
+      range.collapse(true);
+      const sel = window.getSelection();
+      sel?.removeAllRanges();
+      sel?.addRange(range);
+    }
+
+    if (editorRef.current) {
+      onChangeHtml(editorRef.current.innerHTML);
+    }
+  };
+
+  const insertColumnRelative = (side: "left" | "right") => {
+    if (!isEditable) return;
+    const { tableEl, rowEl, cellEl } = resolveTargetTableAndRow();
+    if (!tableEl) return;
+
+    const referenceRow = rowEl || tableEl.rows[0];
+    if (!referenceRow) return;
+
+    const colIndex =
+      cellEl && cellEl.parentElement === referenceRow
+        ? cellEl.cellIndex
+        : Math.max(0, referenceRow.cells.length - 1);
+    const insertIdx = side === "left" ? colIndex : colIndex + 1;
+    let newlyInsertedInTargetRow: HTMLTableCellElement | null = null;
+
+    Array.from(tableEl.rows).forEach((row) => {
+      const refCell = row.cells[colIndex] || row.cells[row.cells.length - 1];
+      const tagName = refCell?.tagName === "TH" ? "th" : "td";
+      const newCell = document.createElement(tagName);
+      newCell.innerHTML = "<br>";
+
+      const targetBefore = row.cells[insertIdx] || null;
+      row.insertBefore(newCell, targetBefore);
+
+      if (row === referenceRow) {
+        newlyInsertedInTargetRow = newCell;
+      }
+    });
+
+    setActiveTable(tableEl);
+    setActiveRow(referenceRow);
+    if (newlyInsertedInTargetRow) {
+      setActiveCell(newlyInsertedInTargetRow);
+      if (typeof window !== "undefined") {
+        const range = document.createRange();
+        range.setStart(newlyInsertedInTargetRow, 0);
+        range.collapse(true);
+        const sel = window.getSelection();
+        sel?.removeAllRanges();
+        sel?.addRange(range);
+      }
+    }
+
     if (editorRef.current) {
       onChangeHtml(editorRef.current.innerHTML);
     }
@@ -95,6 +297,9 @@ function EditableNarrativeBlock({
       />
     );
   }
+
+  const hasTableInEditor =
+    Boolean(activeTable) || Boolean(editorRef.current?.querySelector("table"));
 
   return (
     <div className="space-y-1.5">
@@ -152,6 +357,54 @@ function EditableNarrativeBlock({
           >
             1. List
           </button>
+          <button
+            type="button"
+            onClick={insertTable}
+            className="px-1.5 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-semibold cursor-pointer"
+            title="Insert Table"
+          >
+            + Table
+          </button>
+
+          {hasTableInEditor && (
+            <>
+              <span className="text-slate-300 mx-0.5">|</span>
+              <button
+                type="button"
+                onClick={() => insertRowRelative("above")}
+                className="px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold cursor-pointer"
+                title="Add Row Above"
+              >
+                + Row Above
+              </button>
+              <button
+                type="button"
+                onClick={() => insertRowRelative("below")}
+                className="px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold cursor-pointer"
+                title="Add Row Below"
+              >
+                + Row Below
+              </button>
+              <span className="text-slate-300 mx-0.5">|</span>
+              <button
+                type="button"
+                onClick={() => insertColumnRelative("left")}
+                className="px-1.5 py-0.5 rounded bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-semibold cursor-pointer"
+                title="Add Column Left"
+              >
+                + Col Left
+              </button>
+              <button
+                type="button"
+                onClick={() => insertColumnRelative("right")}
+                className="px-1.5 py-0.5 rounded bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-semibold cursor-pointer"
+                title="Add Column Right"
+              >
+                + Col Right
+              </button>
+            </>
+          )}
+
           <span className="text-slate-300 mx-0.5">|</span>
           <button
             type="button"
@@ -168,14 +421,24 @@ function EditableNarrativeBlock({
         ref={editorRef}
         contentEditable
         suppressContentEditableWarning
-        onFocus={() => setIsFocused(true)}
-        onBlur={() => {
+        onFocus={() => {
+          setIsFocused(true);
+          syncTableSelection();
+        }}
+        onClick={syncTableSelection}
+        onKeyUp={syncTableSelection}
+        onBlur={(e) => {
+          const nextFocused = e.relatedTarget as Node | null;
+          if (nextFocused && e.currentTarget.parentElement?.contains(nextFocused)) {
+            return;
+          }
           setIsFocused(false);
           if (editorRef.current) {
             onChangeHtml(editorRef.current.innerHTML);
           }
         }}
         onInput={() => {
+          syncTableSelection();
           if (editorRef.current) {
             onChangeHtml(editorRef.current.innerHTML);
           }
@@ -296,6 +559,8 @@ export default function GMPReportStructuredView({
         .gmp-rich-content p:last-child { margin-bottom: 0; }
         .gmp-rich-content ul { list-style-type: disc; padding-left: 1.25rem; margin: 0.35rem 0; }
         .gmp-rich-content ol { list-style-type: decimal; padding-left: 1.25rem; margin: 0.35rem 0; }
+        .gmp-rich-content table { width: 100%; border-collapse: collapse; margin: 0.5rem 0; }
+        .gmp-rich-content th, .gmp-rich-content td { border: 1px solid #475569; padding: 0.35rem 0.5rem; }
       `}</style>
 
       {/* Top Header Metadata Banner */}
@@ -462,6 +727,23 @@ export default function GMPReportStructuredView({
             )}
           </tbody>
         </table>
+
+        {data.attendance_sheet_url && (
+          <div className="flex items-center justify-between border border-black bg-emerald-50/60 px-3 py-2 text-[11px]">
+            <span>
+              <span className="font-bold text-emerald-950">Documentary Evidence (04_Correspondence):</span>{" "}
+              Signed Physical Attendance Sheet ({data.attendance_sheet_filename || "Attached Scan"})
+            </span>
+            <a
+              href={data.attendance_sheet_url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-bold text-emerald-800 underline hover:text-emerald-950"
+            >
+              View Scanned Sheet ↗
+            </a>
+          </div>
+        )}
       </div>
 
       {/* Quality Systems Evaluation */}

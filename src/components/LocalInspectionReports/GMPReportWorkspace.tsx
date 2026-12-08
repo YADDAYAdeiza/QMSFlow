@@ -15,6 +15,7 @@ const BASE_CHECKLIST_TEMPLATE = {
   report_doc_number: "OKL-LA-PRI-01-2026",
   inspection_dates: "",
   type_of_inspection: "PRI",
+  application_type: "",
   inspected_site_name: "Orange Kalbe Limited",
   site_contact_details: { phone: "", email: "", website: "" },
   activities_carried_out: [] as string[],
@@ -29,6 +30,9 @@ const BASE_CHECKLIST_TEMPLATE = {
     past_capa_status: "",
     major_changes: "",
   },
+  personnel_met: [] as any[],
+  attendance_sheet_url: "",
+  attendance_sheet_filename: "",
   pqs_score: 100,
   pqs_notes: "",
   pqs_notes_html: "",
@@ -73,6 +77,7 @@ interface WorkspaceProps {
   applicationId: string;
   companyId: string;
   companyName: string;
+  applicationType?: string;
   activeUserId: string;
   activeUserRole: string;
   activeUserName?: string;
@@ -114,8 +119,13 @@ const HTML_PAIRED_TEXT_KEYS: Record<string, string> = {
   laboratory_control_notes_html: "laboratory_control_notes",
 };
 
-const mergeSnapshotPreservingHtml = (prevSnap: any, incomingSnap: any) => {
-  if (!prevSnap && !incomingSnap) return BASE_CHECKLIST_TEMPLATE;
+const mergeSnapshotPreservingHtml = (prevSnap: any, incomingSnap: any, canonicalAppType?: string) => {
+  if (!prevSnap && !incomingSnap) {
+    return {
+      ...BASE_CHECKLIST_TEMPLATE,
+      application_type: canonicalAppType || "",
+    };
+  }
   const basePrev = prevSnap || {};
   const baseInc = incomingSnap || {};
   const merged: Record<string, any> = {
@@ -124,11 +134,14 @@ const mergeSnapshotPreservingHtml = (prevSnap: any, incomingSnap: any) => {
     ...baseInc,
   };
 
+  if (canonicalAppType || baseInc.application_type || basePrev.application_type) {
+    merged.application_type = canonicalAppType || baseInc.application_type || basePrev.application_type;
+  }
+
   for (const [htmlKey, textKey] of Object.entries(HTML_PAIRED_TEXT_KEYS)) {
     const prevHtml = basePrev[htmlKey];
     const incHtml = baseInc[htmlKey];
 
-    // If incoming did not supply the HTML key, preserve existing HTML unless plain text changed
     if (incHtml === undefined || incHtml === "") {
       const textChanged =
         textKey in baseInc &&
@@ -154,6 +167,7 @@ export default function GMPReportWorkspace({
   applicationId,
   companyId,
   companyName,
+  applicationType = "",
   activeUserId,
   activeUserRole: initialActiveUserRole,
   activeUserName = "Roseline",
@@ -209,28 +223,33 @@ export default function GMPReportWorkspace({
     return {
       ...BASE_CHECKLIST_TEMPLATE,
       ...base,
+      application_type: applicationType || base.application_type || "",
       lead_inspector: resolvedLead,
       co_inspectors: resolvedCo,
       trainees: resolvedTrainees,
     };
   });
 
-  // Always keep a ref to the latest snapshot so saves never read a stale closure
   const latestSnapshotRef = useRef<any>(checklistSnapshot);
   useEffect(() => {
     latestSnapshotRef.current = checklistSnapshot;
   }, [checklistSnapshot]);
 
+  const resolvedApplicationType =
+    applicationType ||
+    checklistSnapshot?.application_type ||
+    "";
+
   const handleSnapshotUpdate = useCallback(
     (incoming: any) => {
       if (currentStep !== "STAFF_TECHNICAL_REVIEW") return;
       setChecklistSnapshot((prev: any) => {
-        const next = mergeSnapshotPreservingHtml(prev, incoming);
+        const next = mergeSnapshotPreservingHtml(prev, incoming, resolvedApplicationType);
         latestSnapshotRef.current = next;
         return next;
       });
     },
-    [currentStep]
+    [currentStep, resolvedApplicationType]
   );
 
   const activeStepWorkflowConfig = inspectionReportWorkflow.steps[currentStep];
@@ -331,6 +350,7 @@ export default function GMPReportWorkspace({
   const applicationData = {
     company_name: companyName,
     company_id: companyId,
+    application_type: resolvedApplicationType,
     facility_address: resolvedAddress,
     product_lines: resolvedProductLines,
     applicant_email: resolvedNotificationEmail,
@@ -346,7 +366,8 @@ export default function GMPReportWorkspace({
 
     const mergedPayload = mergeSnapshotPreservingHtml(
       latestSnapshotRef.current,
-      draftPayload || latestSnapshotRef.current
+      draftPayload || latestSnapshotRef.current,
+      resolvedApplicationType
     );
     if (!mergedPayload) return;
 
@@ -359,6 +380,7 @@ export default function GMPReportWorkspace({
 
       const snapshotToPersist = {
         ...mergedPayload,
+        application_type: resolvedApplicationType || mergedPayload.application_type || "",
         compiledReportHtml: currentReportHtml,
       };
 
@@ -367,6 +389,7 @@ export default function GMPReportWorkspace({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           applicationId,
+          applicationType: resolvedApplicationType,
           compiledReportHtml: currentReportHtml,
           checklistSnapshot: snapshotToPersist,
           savedBy: expectedUserRaw,
@@ -386,7 +409,11 @@ export default function GMPReportWorkspace({
           outcome?.data?.details?.savedChecklistSnapshot ||
           snapshotToPersist;
 
-        const finalSnapshot = mergeSnapshotPreservingHtml(snapshotToPersist, persistedSnapshot);
+        const finalSnapshot = mergeSnapshotPreservingHtml(
+          snapshotToPersist,
+          persistedSnapshot,
+          resolvedApplicationType
+        );
         latestSnapshotRef.current = finalSnapshot;
         setChecklistSnapshot(finalSnapshot);
 
@@ -460,9 +487,11 @@ export default function GMPReportWorkspace({
       if (editorContainer) {
         const freshHtml = editorContainer.innerHTML;
         setReportHtml(freshHtml);
-        const updatedSnapshot = mergeSnapshotPreservingHtml(currentSnap, {
-          compiledReportHtml: freshHtml,
-        });
+        const updatedSnapshot = mergeSnapshotPreservingHtml(
+          currentSnap,
+          { compiledReportHtml: freshHtml },
+          resolvedApplicationType
+        );
         latestSnapshotRef.current = updatedSnapshot;
         setChecklistSnapshot(updatedSnapshot);
         handleSaveDraft(updatedSnapshot, true);
@@ -481,7 +510,8 @@ export default function GMPReportWorkspace({
     try {
       const mergedPayload = mergeSnapshotPreservingHtml(
         latestSnapshotRef.current,
-        completedFormPayload
+        completedFormPayload,
+        resolvedApplicationType
       );
       setChecklistSnapshot(mergedPayload);
       latestSnapshotRef.current = mergedPayload;
@@ -507,6 +537,7 @@ export default function GMPReportWorkspace({
         body: JSON.stringify({
           ...mergedPayload,
           application_id: applicationId,
+          application_type: resolvedApplicationType,
           report_doc_number: `NAFDAC/VMD/GMP/${applicationId}/2026`,
           inspected_site_name: companyName,
           company_name: companyName,
@@ -528,9 +559,11 @@ export default function GMPReportWorkspace({
         const finalReportHtml = outcome.report_html;
         setReportHtml(finalReportHtml);
 
-        const updatedSnapshot = mergeSnapshotPreservingHtml(mergedPayload, {
-          compiledReportHtml: finalReportHtml,
-        });
+        const updatedSnapshot = mergeSnapshotPreservingHtml(
+          mergedPayload,
+          { compiledReportHtml: finalReportHtml },
+          resolvedApplicationType
+        );
 
         latestSnapshotRef.current = updatedSnapshot;
         setChecklistSnapshot(updatedSnapshot);
@@ -595,9 +628,11 @@ export default function GMPReportWorkspace({
       const cacheBustedUrl = `${uploadedUrl}?v=${Date.now()}`;
       setPdfStorageUrl(cacheBustedUrl);
 
-      const updatedSnapshot = mergeSnapshotPreservingHtml(activeSnapshot, {
-        pdfStorageUrl: cacheBustedUrl,
-      });
+      const updatedSnapshot = mergeSnapshotPreservingHtml(
+        activeSnapshot,
+        { pdfStorageUrl: cacheBustedUrl },
+        resolvedApplicationType
+      );
       latestSnapshotRef.current = updatedSnapshot;
       setChecklistSnapshot(updatedSnapshot);
       await handleSaveDraft(updatedSnapshot);
@@ -649,6 +684,7 @@ export default function GMPReportWorkspace({
           body: JSON.stringify({
             applicationId,
             companyId: companyId || applicationId,
+            applicationType: resolvedApplicationType,
             currentStepKey: currentStep,
             direction,
             companyName,
@@ -768,6 +804,7 @@ export default function GMPReportWorkspace({
                   # {applicationId}
                 </span>{" "}
                 • Company Code: {companyId}
+                {resolvedApplicationType ? ` • Application Type: ${resolvedApplicationType}` : ""}
               </p>
             </div>
 
@@ -1000,7 +1037,11 @@ export default function GMPReportWorkspace({
 
             <InspectionChecklistForm
               initialData={checklistSnapshot}
+              companyId={companyId}
+              applicationId={applicationId}
+              companyName={companyName}
               scheduledDate={scheduledDate}
+              applicationType={resolvedApplicationType}
               leadInspectorName={leadInspectorName}
               coInspectors={coInspectors}
               traineeInspectors={traineeInspectors}

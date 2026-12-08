@@ -2,6 +2,7 @@
 // @/components/LocalInspectionReports/InspectionChecklistForm.tsx
 
 import { useState, useEffect, useRef } from "react";
+import { buildCompanyFilePath, uploadDossierFile } from "@/lib/utils/supabaseUpload";
 
 export type QualitySystemKey =
   | 'pqs'
@@ -73,6 +74,7 @@ export interface ChecklistData {
   report_doc_number: string;
   inspection_dates: string;
   type_of_inspection: string;
+  application_type?: string;
   inspected_site_name: string;
   notificationEmail?: string;
   site_contact_details: { phone: string; email: string; website: string };
@@ -93,8 +95,10 @@ export interface ChecklistData {
     major_changes: string;
   };
 
-  // Step 2: Attendance (Personnel Met During Inspection)
+  // Step 2: Attendance (Personnel Met During Inspection + Scanned Evidence)
   personnel_met: PersonnelMetEntry[];
+  attendance_sheet_url?: string;
+  attendance_sheet_filename?: string;
 
   // Step 3: The 6 Quality Systems
   pqs_score: number; pqs_notes: string;
@@ -119,12 +123,16 @@ export interface ChecklistData {
 
 interface ChecklistFormProps {
   initialData?: Partial<ChecklistData> & Record<string, any> | null;
+  companyId?: string;
+  applicationId?: string;
+  companyName?: string;
   scheduledDate?: string;
+  applicationType?: string;
   leadInspectorName?: string;
   coInspectors?: string[] | string;
   traineeInspectors?: string[] | string;
   currentInspector?: string;
-  onSave: (data: ChecklistData) => void | Promise<void>;
+  onSave?: (data: ChecklistData) => void | Promise<void>;
   onSaveDraft?: (data: ChecklistData) => void | Promise<void>;
   onChange?: (data: ChecklistData) => void;
   isReadOnly?: boolean;
@@ -190,7 +198,11 @@ const normalizePersonnelMet = (arr: any[]): PersonnelMetEntry[] => {
 
 export default function InspectionChecklistForm({
   initialData,
+  companyId,
+  applicationId,
+  companyName,
   scheduledDate,
+  applicationType = "",
   leadInspectorName,
   coInspectors,
   traineeInspectors,
@@ -205,6 +217,11 @@ export default function InspectionChecklistForm({
   const [isAiEnhancing, setIsAiEnhancing] = useState(false);
   const [isGeolocating, setIsGeolocating] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
+
+  // Scanned Attendance Sheet Upload State
+  const [isUploadingAttendance, setIsUploadingAttendance] = useState(false);
+  const [attendanceUploadError, setAttendanceUploadError] = useState<string | null>(null);
+  const attendanceFileInputRef = useRef<HTMLInputElement | null>(null);
 
   // Attendance new entry form state
   const [newPersonName, setNewPersonName] = useState("");
@@ -241,12 +258,14 @@ export default function InspectionChecklistForm({
     const initialTraineeList = parseInspectorList(
       initialData?.trainee_inspectors ?? initialData?.trainees ?? initialData?.traineeInspectors
     );
+    const resolvedAppType = applicationType || initialData?.application_type || "";
 
     return {
       report_doc_number: initialData?.report_doc_number || "OKL-LA-PRI-01-2026",
-      inspection_dates: initialData?.inspection_dates || "",
+      inspection_dates: initialData?.inspection_dates || scheduledDate || "",
       type_of_inspection: initialData?.inspectionTypeMeta || "PRI",
-      inspected_site_name: initialData?.inspected_site_name || initialData?.company_name || "Orange Kalbe Limited",
+      application_type: resolvedAppType,
+      inspected_site_name: initialData?.inspected_site_name || companyName || initialData?.company_name || "Orange Kalbe Limited",
       notificationEmail: resolvedEmail,
       site_contact_details: {
         phone: initialData?.site_contact_details?.phone || initialData?.phone || "",
@@ -262,6 +281,8 @@ export default function InspectionChecklistForm({
       trainees: initialTraineeList.length > 0 ? initialTraineeList : parseInspectorList(traineeInspectors),
       historical_baseline: initialData?.historical_baseline || { prev_date_type: "", prev_team: "", past_capa_status: "", major_changes: "" },
       personnel_met: normalizePersonnelMet(initialData?.personnel_met || []),
+      attendance_sheet_url: initialData?.attendance_sheet_url || "",
+      attendance_sheet_filename: initialData?.attendance_sheet_filename || "",
       pqs_score: initialData?.pqs_score ?? 100, pqs_notes: initialData?.pqs_notes || "",
       personnel_score: initialData?.personnel_score ?? 100, personnel_notes: initialData?.personnel_notes || "",
       premises_equipment_score: initialData?.premises_equipment_score ?? 100, premises_equipment_notes: initialData?.premises_equipment_notes || "",
@@ -280,6 +301,12 @@ export default function InspectionChecklistForm({
   });
 
   const lastEmittedDataRef = useRef<ChecklistData | null>(null);
+
+  useEffect(() => {
+    if (applicationType) {
+      setFormData(prev => (prev.application_type === applicationType ? prev : { ...prev, application_type: applicationType }));
+    }
+  }, [applicationType]);
 
   useEffect(() => {
     if (leadInspectorName && !formData.lead_inspector) {
@@ -322,7 +349,8 @@ export default function InspectionChecklistForm({
       setFormData(prev => ({
         ...prev,
         ...initialData,
-        inspected_site_name: initialData.inspected_site_name || initialData.company_name || prev.inspected_site_name,
+        application_type: applicationType || initialData.application_type || prev.application_type || "",
+        inspected_site_name: initialData.inspected_site_name || companyName || initialData.company_name || prev.inspected_site_name,
         lead_inspector: resolveInitialInspector(initialData, leadInspectorName) || prev.lead_inspector,
         co_inspectors: parsedInitialCo.length > 0
           ? parsedInitialCo
@@ -346,13 +374,15 @@ export default function InspectionChecklistForm({
         },
         activities_carried_out: Array.isArray(initialData.activities_carried_out) ? initialData.activities_carried_out : prev.activities_carried_out,
         personnel_met: normalizePersonnelMet(initialData.personnel_met ?? prev.personnel_met),
+        attendance_sheet_url: initialData.attendance_sheet_url ?? prev.attendance_sheet_url,
+        attendance_sheet_filename: initialData.attendance_sheet_filename ?? prev.attendance_sheet_filename,
         observations: normalizeObservations(initialData.observations ?? prev.observations),
         capa_first_submitted_at: initialData.capa_first_submitted_at ?? prev.capa_first_submitted_at,
         capa_approved_at: initialData.capa_approved_at ?? prev.capa_approved_at,
         rework_cycle_count: initialData.rework_cycle_count ?? prev.rework_cycle_count,
       }));
     }
-  }, [initialData?.report_doc_number, initialData?.inspected_site_name, leadInspectorName, coInspectors, traineeInspectors]);
+  }, [initialData?.report_doc_number, initialData?.inspected_site_name, companyName, applicationType, leadInspectorName, coInspectors, traineeInspectors]);
 
   useEffect(() => {
     if (onChange) {
@@ -360,6 +390,53 @@ export default function InspectionChecklistForm({
       onChange(formData);
     }
   }, [formData, onChange]);
+
+  // Scanned Attendance Sheet Upload Handler -> 04_Correspondence
+  const handleAttendanceFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || isReadOnly) return;
+
+    setAttendanceUploadError(null);
+    setIsUploadingAttendance(true);
+
+    try {
+      const ext = file.name.split(".").pop() || "pdf";
+      const safeDoc = (formData.report_doc_number || applicationId || "GMP").replace(/[^a-zA-Z0-9_-]/g, "_");
+      const targetFileName = `Attendance_Sheet_${safeDoc}_${Date.now()}.${ext}`;
+
+      const storagePath = buildCompanyFilePath(
+        companyId,
+        "04_Correspondence",
+        targetFileName,
+        applicationId,
+        companyName || formData.inspected_site_name
+      );
+
+      const publicUrl = await uploadDossierFile(file, storagePath);
+
+      setFormData(prev => ({
+        ...prev,
+        attendance_sheet_url: publicUrl,
+        attendance_sheet_filename: file.name,
+      }));
+    } catch (err: any) {
+      setAttendanceUploadError(err?.message || "Failed to upload scanned attendance sheet.");
+    } finally {
+      setIsUploadingAttendance(false);
+      if (attendanceFileInputRef.current) {
+        attendanceFileInputRef.current.value = "";
+      }
+    }
+  };
+
+  const handleRemoveAttendanceEvidence = () => {
+    if (isReadOnly) return;
+    setFormData(prev => ({
+      ...prev,
+      attendance_sheet_url: "",
+      attendance_sheet_filename: "",
+    }));
+  };
 
   // Attendance Handlers
   const addPersonnelMet = () => {
@@ -566,6 +643,8 @@ export default function InspectionChecklistForm({
           ...prev,
           ...data.enhancedFields,
           personnel_met: prev.personnel_met,
+          attendance_sheet_url: prev.attendance_sheet_url,
+          attendance_sheet_filename: prev.attendance_sheet_filename,
           observations: normalizedAiObs ?? prev.observations,
         }));
         alert("AI successfully fleshed out and professionalized the report notes with PIC/S & NAFDAC references! You can now review and make any final edits.");
@@ -590,7 +669,7 @@ export default function InspectionChecklistForm({
   };
 
   const handleFinalSubmit = async () => {
-    if (isCompiling || isSavingDraft) return;
+    if (!onSave || isCompiling || isSavingDraft) return;
     try {
       setIsCompiling(true);
       await onSave(formData);
@@ -607,6 +686,8 @@ export default function InspectionChecklistForm({
     { key: "material_management", label: "System 5: Material Management & Storage", scoreKey: "material_management_score", notesKey: "material_management_notes", placeholder: "Vendor audits checklist..." },
     { key: "laboratory_control", label: "System 6: Laboratory Control (QC Operations)", scoreKey: "laboratory_control_score", notesKey: "laboratory_control_notes", placeholder: "Operations independence..." },
   ];
+
+  const displayedAppType = formData.application_type || applicationType || "—";
 
   return (
     <div className="bg-slate-900 border border-slate-700/60 rounded-xl p-6 shadow-2xl space-y-6">
@@ -636,6 +717,11 @@ export default function InspectionChecklistForm({
           <span className="bg-slate-800 text-slate-300 text-[10px] px-1.5 py-0.2 rounded-full border border-slate-700">
             {formData.personnel_met.length}
           </span>
+          {formData.attendance_sheet_url && (
+            <span className="bg-emerald-950 text-emerald-400 border border-emerald-500/40 text-[9px] px-1.5 py-0.2 rounded-full font-bold">
+              📎 Scan Attached
+            </span>
+          )}
         </button>
         <button
           type="button"
@@ -669,7 +755,7 @@ export default function InspectionChecklistForm({
               1.1 Primary Audit Metadata & Team Details
             </h3>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
                 <label className="block text-xs text-slate-400 mb-1 font-medium">Report Doc Number</label>
                 <input
@@ -691,6 +777,16 @@ export default function InspectionChecklistForm({
                   value={formData.inspected_site_name}
                   onChange={e => setFormData(prev => ({ ...prev, inspected_site_name: e.target.value }))}
                   className="w-full bg-slate-900 border border-slate-700 rounded-md px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500 disabled:opacity-50"
+                />
+              </div>
+
+              <div>
+                <label className="block text-xs text-slate-400 mb-1 font-medium">Application Type</label>
+                <input
+                  type="text"
+                  readOnly
+                  value={displayedAppType}
+                  className="w-full bg-slate-950/90 border border-slate-700/90 rounded-md px-3 py-2 text-xs text-emerald-300 font-semibold cursor-default"
                 />
               </div>
 
@@ -912,9 +1008,99 @@ export default function InspectionChecklistForm({
         </div>
       )}
 
-      {/* Tab 2: Attendance (Personnel Met During Inspection) */}
+      {/* Tab 2: Attendance (Personnel Met During Inspection + Scanned Evidence) */}
       {activeTab === 2 && (
         <div className="space-y-6 animate-fadeIn">
+          {/* Scanned Signed Attendance Sheet Evidence Uploader */}
+          <div className="bg-slate-950/90 p-4 rounded-lg border border-emerald-500/30 space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h3 className="text-xs font-semibold text-emerald-400 uppercase tracking-wider flex items-center gap-1.5">
+                  <span>📎</span> Physical Signed Attendance Sheet (Scanned Evidence)
+                </h3>
+                <p className="text-[11px] text-slate-400 mt-0.5">
+                  Scan or capture a photo/PDF of the physically signed facility attendance sheet as documentary proof (stored in <span className="font-mono text-slate-300">04_Correspondence</span>).
+                </p>
+              </div>
+
+              {!isReadOnly && (
+                <div className="flex items-center gap-2">
+                  <input
+                    ref={attendanceFileInputRef}
+                    type="file"
+                    accept="image/*,application/pdf"
+                    capture="environment"
+                    onChange={handleAttendanceFileUpload}
+                    className="hidden"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => attendanceFileInputRef.current?.click()}
+                    disabled={isUploadingAttendance}
+                    className="inline-flex items-center gap-1.5 bg-emerald-600 hover:bg-emerald-500 disabled:opacity-50 text-white text-xs font-semibold px-3.5 py-2 rounded-md transition shadow-sm cursor-pointer"
+                  >
+                    {isUploadingAttendance ? (
+                      <>
+                        <Spinner />
+                        <span>Uploading Scan...</span>
+                      </>
+                    ) : (
+                      <>
+                        <span>📷</span>
+                        <span>{formData.attendance_sheet_url ? "Replace Scanned Sheet" : "Scan / Upload Attendance Sheet"}</span>
+                      </>
+                    )}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            {attendanceUploadError && (
+              <p className="text-[11px] text-rose-400 font-mono">⚠️ {attendanceUploadError}</p>
+            )}
+
+            {formData.attendance_sheet_url ? (
+              <div className="flex flex-wrap items-center justify-between gap-3 bg-slate-900 border border-emerald-500/30 rounded-md px-3 py-2.5">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="text-base">📄</span>
+                  <div className="min-w-0">
+                    <p className="text-xs font-semibold text-emerald-300 truncate">
+                      {formData.attendance_sheet_filename || "Signed_Attendance_Sheet"}
+                    </p>
+                    <p className="text-[10px] font-mono text-slate-400">
+                      Uploaded to Supabase Documents • 04_Correspondence
+                    </p>
+                  </div>
+                </div>
+
+                <div className="flex items-center gap-2">
+                  <a
+                    href={formData.attendance_sheet_url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="inline-flex items-center gap-1 px-2.5 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] font-semibold text-slate-200 transition"
+                  >
+                    ↗ View / Download
+                  </a>
+                  {!isReadOnly && (
+                    <button
+                      type="button"
+                      onClick={handleRemoveAttendanceEvidence}
+                      className="px-2 py-1 rounded bg-rose-950/50 hover:bg-rose-900/60 border border-rose-500/30 text-[11px] font-semibold text-rose-300 transition cursor-pointer"
+                      title="Remove attached scan"
+                    >
+                      Remove
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : (
+              <p className="text-[11px] text-slate-500 italic">
+                No scanned attendance sheet uploaded yet.
+              </p>
+            )}
+          </div>
+
           {!isReadOnly && (
             <div className="bg-slate-950 p-4 rounded-lg border border-slate-800 space-y-4">
               <div className="flex items-center justify-between">

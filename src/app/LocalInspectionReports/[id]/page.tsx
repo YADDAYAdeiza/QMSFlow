@@ -44,11 +44,13 @@ const BASE_CHECKLIST_TEMPLATE = {
   report_doc_number: "OKL-LA-PRI-01-2026",
   inspection_dates: "",
   type_of_inspection: "PRI",
+  application_type: "",
   inspected_site_name: "Orange Kalbe Limited",
   notificationEmail: "",
   site_contact_details: { phone: "", email: "", website: "" },
   activities_carried_out: [] as string[],
   vicinity_assessment: "",
+  vicinity_assessment_html: "",
   lead_inspector: "",
   co_inspectors: "",
   trainee_inspectors: "",
@@ -60,16 +62,24 @@ const BASE_CHECKLIST_TEMPLATE = {
   },
   pqs_score: 100,
   pqs_notes: "",
+  pqs_notes_html: "",
   personnel_score: 100,
   personnel_notes: "",
+  personnel_notes_html: "",
   premises_equipment_score: 100,
   premises_equipment_notes: "",
+  premises_equipment_notes_html: "",
   qualification_validation_score: 100,
   qualification_validation_notes: "",
+  qualification_validation_notes_html: "",
   material_management_score: 100,
   material_management_notes: "",
+  material_management_notes_html: "",
   laboratory_control_score: 100,
   laboratory_control_notes: "",
+  laboratory_control_notes_html: "",
+  conclusion_narrative: "",
+  conclusion_narrative_html: "",
   critical_count: 0,
   major_count: 0,
   other_count: 0,
@@ -258,6 +268,7 @@ export default async function LocalReportPage({ params, searchParams }: PageProp
   const initialReportHtml = appDetails.compiledReportHtml || null;
   const notificationEmail = appDetails.notificationEmail || "";
   const inspectionTypeMeta = appDetails.inspectionTypeMeta || "";
+  const resolvedAppType = application.type || "";
 
   const currentPointStr = application.currentPoint || "";
   let initialStepKey: StepKey = "STAFF_TECHNICAL_REVIEW";
@@ -319,6 +330,7 @@ export default async function LocalReportPage({ params, searchParams }: PageProp
     ? {
         ...BASE_CHECKLIST_TEMPLATE,
         ...activeSnapshot,
+        application_type: resolvedAppType || activeSnapshot.application_type || "",
         inspection_dates: activeSnapshot.inspection_dates || scheduledDate,
         lead_inspector: resolvedLeadInspectorName,
         co_inspectors: activeSnapshot.co_inspectors || coInspectorsFormatted,
@@ -343,6 +355,7 @@ export default async function LocalReportPage({ params, searchParams }: PageProp
       }
     : {
         ...BASE_CHECKLIST_TEMPLATE,
+        application_type: resolvedAppType,
         inspection_dates: scheduledDate,
         lead_inspector: leadInspectorName,
         co_inspectors: coInspectorsFormatted,
@@ -369,6 +382,7 @@ export default async function LocalReportPage({ params, searchParams }: PageProp
         applicationId={application.id.toString()}
         companyId={application.companyId ? application.companyId.toString() : ""}
         companyName={application.companyName || "Unknown Manufacturing Site"}
+        applicationType={resolvedAppType}
         activeUserId={user.id}
         activeUserName={authenticatedUserSessionName}
         activeUserRole={dynamicAssignmentRole}
