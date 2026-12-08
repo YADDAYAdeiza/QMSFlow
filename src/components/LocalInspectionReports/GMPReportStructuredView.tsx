@@ -1,7 +1,7 @@
-"use client";
 // src/components/LocalInspectionReports/GMPReportStructuredView.tsx
+"use client";
 
-import React from "react";
+import React, { useEffect, useRef, useState } from "react";
 
 interface GMPReportStructuredViewProps {
   checklistSnapshot: any;
@@ -12,19 +12,190 @@ interface GMPReportStructuredViewProps {
   isEditable?: boolean;
 }
 
+const ALL_ACTIVITIES = [
+  "Active Ingredient",
+  "Finished Product",
+  "Intermediate or bulk",
+  "Packaging",
+  "Importing",
+  "Laboratory Testing",
+  "Batch Control",
+  "Batch release",
+];
+
 const parseList = (val: any): string[] => {
-  if (Array.isArray(val)) return val.filter(v => typeof v === 'string' && v.trim().length > 0);
-  if (typeof val === 'string' && val.trim()) {
-    return val.split(',').map(s => s.trim()).filter(Boolean);
+  if (Array.isArray(val)) return val.filter(v => typeof v === "string" && v.trim().length > 0);
+  if (typeof val === "string" && val.trim()) {
+    return val.split(",").map(s => s.trim()).filter(Boolean);
   }
   return [];
 };
+
+const escapeHtml = (str: string): string =>
+  str
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+
+const plainTextToHtml = (text: string): string => {
+  const clean = (text || "").trim();
+  if (!clean) return "<p></p>";
+  return clean
+    .split(/\n{2,}/)
+    .map(para => `<p>${escapeHtml(para).replace(/\n/g, "<br/>")}</p>`)
+    .join("");
+};
+
+interface EditableNarrativeBlockProps {
+  htmlValue?: string;
+  fallbackText: string;
+  isEditable: boolean;
+  className?: string;
+  onChangeHtml: (nextHtml: string) => void;
+}
+
+function EditableNarrativeBlock({
+  htmlValue,
+  fallbackText,
+  isEditable,
+  className = "",
+  onChangeHtml,
+}: EditableNarrativeBlockProps) {
+  const editorRef = useRef<HTMLDivElement | null>(null);
+  const [isFocused, setIsFocused] = useState(false);
+
+  const effectiveHtml =
+    typeof htmlValue === "string" && htmlValue.trim().length > 0
+      ? htmlValue
+      : plainTextToHtml(fallbackText);
+
+  useEffect(() => {
+    const el = editorRef.current;
+    if (!el) return;
+    if (!isFocused && el.innerHTML !== effectiveHtml) {
+      el.innerHTML = effectiveHtml;
+    }
+  }, [effectiveHtml, isFocused]);
+
+  const runCommand = (command: string, value?: string) => {
+    if (!isEditable) return;
+    editorRef.current?.focus();
+    document.execCommand(command, false, value);
+    if (editorRef.current) {
+      onChangeHtml(editorRef.current.innerHTML);
+    }
+  };
+
+  if (!isEditable) {
+    return (
+      <div
+        className={`gmp-rich-content ${className}`}
+        dangerouslySetInnerHTML={{ __html: effectiveHtml }}
+      />
+    );
+  }
+
+  return (
+    <div className="space-y-1.5">
+      {isFocused && (
+        <div
+          onMouseDown={(e) => e.preventDefault()}
+          className="flex flex-wrap items-center gap-1 bg-slate-100 border border-slate-300 rounded px-2 py-1 text-[10px] font-sans text-slate-800 select-none"
+        >
+          <button
+            type="button"
+            onClick={() => runCommand("bold")}
+            className="px-1.5 py-0.5 rounded hover:bg-slate-200 font-bold cursor-pointer"
+            title="Bold"
+          >
+            B
+          </button>
+          <button
+            type="button"
+            onClick={() => runCommand("italic")}
+            className="px-1.5 py-0.5 rounded hover:bg-slate-200 italic cursor-pointer"
+            title="Italic"
+          >
+            I
+          </button>
+          <button
+            type="button"
+            onClick={() => runCommand("underline")}
+            className="px-1.5 py-0.5 rounded hover:bg-slate-200 underline cursor-pointer"
+            title="Underline"
+          >
+            U
+          </button>
+          <span className="text-slate-300 mx-0.5">|</span>
+          <button
+            type="button"
+            onClick={() => runCommand("formatBlock", "P")}
+            className="px-1.5 py-0.5 rounded hover:bg-slate-200 font-semibold cursor-pointer"
+            title="Paragraph"
+          >
+            ¶ P
+          </button>
+          <button
+            type="button"
+            onClick={() => runCommand("insertUnorderedList")}
+            className="px-1.5 py-0.5 rounded hover:bg-slate-200 cursor-pointer"
+            title="Bulleted List"
+          >
+            • List
+          </button>
+          <button
+            type="button"
+            onClick={() => runCommand("insertOrderedList")}
+            className="px-1.5 py-0.5 rounded hover:bg-slate-200 cursor-pointer"
+            title="Numbered List"
+          >
+            1. List
+          </button>
+          <span className="text-slate-300 mx-0.5">|</span>
+          <button
+            type="button"
+            onClick={() => runCommand("removeFormat")}
+            className="px-1.5 py-0.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
+            title="Clear Formatting"
+          >
+            Clear
+          </button>
+        </div>
+      )}
+
+      <div
+        ref={editorRef}
+        contentEditable
+        suppressContentEditableWarning
+        onFocus={() => setIsFocused(true)}
+        onBlur={() => {
+          setIsFocused(false);
+          if (editorRef.current) {
+            onChangeHtml(editorRef.current.innerHTML);
+          }
+        }}
+        onInput={() => {
+          if (editorRef.current) {
+            onChangeHtml(editorRef.current.innerHTML);
+          }
+        }}
+        className={`gmp-rich-content outline-none rounded transition ${
+          isFocused
+            ? "ring-2 ring-emerald-500/50 bg-emerald-50/20 px-1.5 py-1"
+            : "hover:bg-slate-50"
+        } ${className}`}
+      />
+    </div>
+  );
+}
 
 export default function GMPReportStructuredView({
   checklistSnapshot,
   companyName,
   applicationId,
   docNumber,
+  onUpdateSnapshot,
   isEditable = true,
 }: GMPReportStructuredViewProps) {
   const data = checklistSnapshot || {};
@@ -32,6 +203,17 @@ export default function GMPReportStructuredView({
   const auditDate = data.inspection_dates || "Inspection Dates Pending";
   const siteName = data.inspected_site_name || companyName || "Registered Establishment";
   const facilityAddress = data.facility_address || data.inspected_site_address || "Registered Facility Address";
+
+  const activitiesCarriedOut = parseList(data.activities_carried_out);
+  const personnelMet = Array.isArray(data.personnel_met) ? data.personnel_met : [];
+
+  const updateField = (key: string, value: any) => {
+    if (!onUpdateSnapshot) return;
+    onUpdateSnapshot({
+      ...data,
+      [key]: value,
+    });
+  };
 
   const leadInspectorName = data.lead_inspector?.trim();
   const coInspectorsList = parseList(data.co_inspectors);
@@ -45,32 +227,77 @@ export default function GMPReportStructuredView({
     signatureCards.push({
       name: leadInspectorName,
       role: "Lead Inspector, VMAP/IRSD",
-      signatureUrl: userSignaturesMap[leadInspectorName] || userSignaturesMap['lead_inspector']
+      signatureUrl: userSignaturesMap[leadInspectorName] || userSignaturesMap["lead_inspector"],
     });
   }
   coInspectorsList.forEach((name) => {
     signatureCards.push({
       name,
       role: "Co-Inspector, VMAP",
-      signatureUrl: userSignaturesMap[name]
+      signatureUrl: userSignaturesMap[name],
     });
   });
   traineesList.forEach((name) => {
     signatureCards.push({
       name,
       role: "Trainee Inspector / Observer",
-      signatureUrl: userSignaturesMap[name]
+      signatureUrl: userSignaturesMap[name],
     });
   });
 
   const observations = Array.isArray(data.observations) ? data.observations : [];
 
+  const qsitRows = [
+    {
+      label: "1. Pharmaceutical Quality System (PQS)",
+      textKey: "pqs_notes",
+      htmlKey: "pqs_notes_html",
+      fallback: "Compliant baseline parameters observed.",
+    },
+    {
+      label: "2. Personnel & Training",
+      textKey: "personnel_notes",
+      htmlKey: "personnel_notes_html",
+      fallback: "Staff qualifications verified.",
+    },
+    {
+      label: "3. Premises & Equipment",
+      textKey: "premises_equipment_notes",
+      htmlKey: "premises_equipment_notes_html",
+      fallback: "Facility layouts and HVAC systems checked.",
+    },
+    {
+      label: "4. Qualification & Validation",
+      textKey: "qualification_validation_notes",
+      htmlKey: "qualification_validation_notes_html",
+      fallback: "Protocols and validation status reviewed.",
+    },
+    {
+      label: "5. Material Management",
+      textKey: "material_management_notes",
+      htmlKey: "material_management_notes_html",
+      fallback: "Warehouse and storage controls satisfactory.",
+    },
+    {
+      label: "6. Laboratory Control / QC",
+      textKey: "laboratory_control_notes",
+      htmlKey: "laboratory_control_notes_html",
+      fallback: "QC instrumentation and testing records verified.",
+    },
+  ];
+
+  const defaultConclusionText =
+    "Based on the areas inspected, personnel met, documents reviewed, and findings noted, the establishment is judged to have demonstrated compliance satisfactory to support manufacturing operations under regulatory supervision.";
+
   return (
-    <div
-      className={`bg-white p-8 max-w-4xl mx-auto border border-slate-300 shadow-sm font-sans text-xs text-slate-900 leading-normal ${isEditable ? 'ring-2 ring-emerald-500/20' : ''}`}
-      contentEditable={isEditable}
-      suppressContentEditableWarning={true}
-    >
+    <div className="bg-white p-8 max-w-4xl mx-auto border border-slate-300 shadow-sm font-sans text-xs text-slate-900 leading-normal">
+      <style>{`
+        .gmp-rich-content p { margin: 0 0 0.45rem 0; }
+        .gmp-rich-content p:last-child { margin-bottom: 0; }
+        .gmp-rich-content ul { list-style-type: disc; padding-left: 1.25rem; margin: 0.35rem 0; }
+        .gmp-rich-content ol { list-style-type: decimal; padding-left: 1.25rem; margin: 0.35rem 0; }
+      `}</style>
+
       {/* Top Header Metadata Banner */}
       <div className="flex justify-between border-b border-black pb-2 mb-4 font-semibold text-[10px] text-slate-600">
         <span>Annexure - 2 | SOP Ref. No. DER-800-03</span>
@@ -127,27 +354,120 @@ export default function GMPReportStructuredView({
         <h3 className="font-bold uppercase bg-slate-200 border border-black p-1.5 text-slate-900">
           1. General Information & Inspection Scope
         </h3>
-        <div className="border border-black p-3 space-y-2">
+        <div className="border border-black p-3 space-y-2.5">
           <p><span className="font-bold">Inspected Site Address:</span> {facilityAddress}</p>
           <p><span className="font-bold">Type of Inspection:</span> {data.type_of_inspection || "Pre-Registration Inspection (PRI)"}</p>
+
           <div>
             <p className="font-bold">Inspection Team Members:</p>
             <ul className="list-disc list-inside pl-2 text-slate-700">
               <li>Lead Inspector: <span className="font-semibold text-black">{leadInspectorName || "Unassigned"}</span></li>
-              <li>Co-Inspectors: <span className="font-semibold text-black">{coInspectorsList.length > 0 ? coInspectorsList.join(', ') : "None"}</span></li>
-              <li>Trainee Inspectors: <span className="font-semibold text-black">{traineesList.length > 0 ? traineesList.join(', ') : "None"}</span></li>
+              <li>Co-Inspectors: <span className="font-semibold text-black">{coInspectorsList.length > 0 ? coInspectorsList.join(", ") : "None"}</span></li>
+              <li>Trainee Inspectors: <span className="font-semibold text-black">{traineesList.length > 0 ? traineesList.join(", ") : "None"}</span></li>
             </ul>
           </div>
-          {data.vicinity_assessment && (
-            <p className="pt-1"><span className="font-bold">Vicinity Assessment:</span> {data.vicinity_assessment}</p>
+
+          {/* Activities Evaluated */}
+          <div className="pt-1 border-t border-slate-200">
+            <p className="font-bold mb-1.5">Activities Evaluated (Scope):</p>
+            {activitiesCarriedOut.length > 0 ? (
+              <div className="flex flex-wrap gap-1.5">
+                {ALL_ACTIVITIES.map((act) => {
+                  const checked = activitiesCarriedOut.includes(act);
+                  return (
+                    <span
+                      key={act}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded border text-[10px] font-medium ${
+                        checked
+                          ? "bg-emerald-50 border-emerald-700 text-emerald-900 font-semibold"
+                          : "bg-slate-50 border-slate-300 text-slate-400"
+                      }`}
+                    >
+                      <span>{checked ? "☑" : "☐"}</span>
+                      <span>{act}</span>
+                    </span>
+                  );
+                })}
+              </div>
+            ) : (
+              <p className="text-slate-500 italic text-[11px]">No specific activities selected.</p>
+            )}
+          </div>
+
+          {(data.vicinity_assessment || data.vicinity_assessment_html || isEditable) && (
+            <div className="pt-1 border-t border-slate-200">
+              <p className="font-bold mb-1">Vicinity Assessment:</p>
+              <EditableNarrativeBlock
+                htmlValue={data.vicinity_assessment_html}
+                fallbackText={data.vicinity_assessment || "No vicinity assessment entered."}
+                isEditable={isEditable}
+                className="text-slate-700"
+                onChangeHtml={(html) => updateField("vicinity_assessment_html", html)}
+              />
+            </div>
           )}
         </div>
+      </div>
+
+      {/* Personnel Met During Inspection (Attendance) */}
+      <div className="mb-6 space-y-3">
+        <h3 className="font-bold uppercase bg-slate-200 border border-black p-1.5 text-slate-900">
+          2. Personnel Met During the Inspection
+        </h3>
+        <table className="w-full border-collapse border border-black text-[11px]">
+          <thead>
+            <tr className="bg-slate-100 border-b border-black text-left">
+              <th className="border-r border-black p-2 w-10 text-center">S/N</th>
+              <th className="border-r border-black p-2">Name</th>
+              <th className="border-r border-black p-2">Designation</th>
+              <th className="border-r border-black p-2">Qualification / Year / Institution</th>
+              <th className="border-r border-black p-2 w-24">Years of Exp.</th>
+              <th className="border-r border-black p-2">Contact (Phone)</th>
+              <th className="p-2">Contact (Email)</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-black">
+            {personnelMet.length === 0 ? (
+              <tr>
+                <td colSpan={7} className="p-3 text-center text-slate-500 italic">
+                  No facility personnel recorded.
+                </td>
+              </tr>
+            ) : (
+              personnelMet.map((person: any, idx: number) => (
+                <tr key={person.id || idx} className="align-top">
+                  <td className="border-r border-black p-2 text-center font-semibold">
+                    {idx + 1}.
+                  </td>
+                  <td className="border-r border-black p-2 font-medium text-slate-900">
+                    {person.name || "—"}
+                  </td>
+                  <td className="border-r border-black p-2 text-slate-800">
+                    {person.designation || "—"}
+                  </td>
+                  <td className="border-r border-black p-2 text-slate-700">
+                    {person.qualification_year_institution || person.qualification || "—"}
+                  </td>
+                  <td className="border-r border-black p-2 text-slate-700">
+                    {person.years_of_experience || person.experience || "—"}
+                  </td>
+                  <td className="border-r border-black p-2 font-mono text-[10px] text-slate-700">
+                    {person.contact_phone || person.phone || "—"}
+                  </td>
+                  <td className="p-2 font-mono text-[10px] text-slate-700">
+                    {person.contact_email || person.email || "—"}
+                  </td>
+                </tr>
+              ))
+            )}
+          </tbody>
+        </table>
       </div>
 
       {/* Quality Systems Evaluation */}
       <div className="mb-6 space-y-3">
         <h3 className="font-bold uppercase bg-slate-200 border border-black p-1.5 text-slate-900">
-          2. Core Quality Systems Evaluation Summary (QSIT)
+          3. Core Quality Systems Evaluation Summary (QSIT)
         </h3>
         <table className="w-full border-collapse border border-black text-xs">
           <thead>
@@ -157,30 +477,19 @@ export default function GMPReportStructuredView({
             </tr>
           </thead>
           <tbody className="divide-y divide-black">
-            <tr>
-              <td className="border-r border-black p-2 font-semibold">1. Pharmaceutical Quality System (PQS)</td>
-              <td className="p-2 text-slate-700">{data.pqs_notes || "Compliant baseline parameters observed."}</td>
-            </tr>
-            <tr>
-              <td className="border-r border-black p-2 font-semibold">2. Personnel & Training</td>
-              <td className="p-2 text-slate-700">{data.personnel_notes || "Staff qualifications verified."}</td>
-            </tr>
-            <tr>
-              <td className="border-r border-black p-2 font-semibold">3. Premises & Equipment</td>
-              <td className="p-2 text-slate-700">{data.premises_equipment_notes || "Facility layouts and HVAC systems checked."}</td>
-            </tr>
-            <tr>
-              <td className="border-r border-black p-2 font-semibold">4. Qualification & Validation</td>
-              <td className="p-2 text-slate-700">{data.qualification_validation_notes || "Protocols and validation status reviewed."}</td>
-            </tr>
-            <tr>
-              <td className="border-r border-black p-2 font-semibold">5. Material Management</td>
-              <td className="p-2 text-slate-700">{data.material_management_notes || "Warehouse and storage controls satisfactory."}</td>
-            </tr>
-            <tr>
-              <td className="border-r border-black p-2 font-semibold">6. Laboratory Control / QC</td>
-              <td className="p-2 text-slate-700">{data.laboratory_control_notes || "QC instrumentation and testing records verified."}</td>
-            </tr>
+            {qsitRows.map((row) => (
+              <tr key={row.textKey} className="align-top">
+                <td className="border-r border-black p-2 font-semibold">{row.label}</td>
+                <td className="p-2 text-slate-700">
+                  <EditableNarrativeBlock
+                    htmlValue={data[row.htmlKey]}
+                    fallbackText={data[row.textKey] || row.fallback}
+                    isEditable={isEditable}
+                    onChangeHtml={(html) => updateField(row.htmlKey, html)}
+                  />
+                </td>
+              </tr>
+            ))}
           </tbody>
         </table>
       </div>
@@ -188,7 +497,7 @@ export default function GMPReportStructuredView({
       {/* Deficiencies Matrix Summary & Observations */}
       <div className="mb-6 space-y-3">
         <h3 className="font-bold uppercase bg-slate-200 border border-black p-1.5 text-slate-900">
-          3. Deficiencies Matrix Summary & Observations
+          4. Deficiencies Matrix Summary & Observations
         </h3>
         <div className="grid grid-cols-3 gap-2 text-center mb-3">
           <div className="border border-black p-2 bg-rose-50">
@@ -233,11 +542,15 @@ export default function GMPReportStructuredView({
                 return (
                   <tr key={obs.id || idx} className="align-top">
                     <td className="border-r border-black p-2 text-center font-bold">
-                      <span className={`inline-block px-1.5 py-0.5 rounded border text-[10px] uppercase ${
-                        sev === "CRITICAL" ? "bg-rose-100 text-rose-800 border-rose-300" :
-                        sev === "MAJOR" ? "bg-amber-100 text-amber-800 border-amber-300" :
-                        "bg-blue-100 text-blue-800 border-blue-300"
-                      }`}>
+                      <span
+                        className={`inline-block px-1.5 py-0.5 rounded border text-[10px] uppercase ${
+                          sev === "CRITICAL"
+                            ? "bg-rose-100 text-rose-800 border-rose-300"
+                            : sev === "MAJOR"
+                            ? "bg-amber-100 text-amber-800 border-amber-300"
+                            : "bg-blue-100 text-blue-800 border-blue-300"
+                        }`}
+                      >
                         {sev}
                       </span>
                     </td>
@@ -269,13 +582,22 @@ export default function GMPReportStructuredView({
       {/* Final Recommendations & Conclusion */}
       <div className="mb-8 space-y-3">
         <h3 className="font-bold uppercase bg-slate-200 border border-black p-1.5 text-slate-900">
-          4. Recommendations & Adjudication Stance
+          5. Recommendations & Adjudication Stance
         </h3>
         <div className="border border-black p-3 space-y-2">
-          <p><span className="font-bold">Final Adjudication Status:</span> <span className="font-extrabold uppercase text-emerald-700">{data.final_recommendation || "PENDING"}</span></p>
-          <p className="text-slate-700">
-            Based on the areas inspected, personnel met, documents reviewed, and findings noted, the establishment is judged to have demonstrated compliance satisfactory to support manufacturing operations under regulatory supervision.
+          <p>
+            <span className="font-bold">Final Adjudication Status:</span>{" "}
+            <span className="font-extrabold uppercase text-emerald-700">
+              {data.final_recommendation || "PENDING"}
+            </span>
           </p>
+          <EditableNarrativeBlock
+            htmlValue={data.conclusion_narrative_html}
+            fallbackText={data.conclusion_narrative || defaultConclusionText}
+            isEditable={isEditable}
+            className="text-slate-700"
+            onChangeHtml={(html) => updateField("conclusion_narrative_html", html)}
+          />
         </div>
       </div>
 
@@ -290,7 +612,7 @@ export default function GMPReportStructuredView({
                 <div className="border-b border-black pb-1 mb-1 min-h-[140px] flex items-center justify-center relative">
                   <div
                     className="signature-display-box w-full flex items-center justify-center py-2"
-                    style={{ display: 'none' }}
+                    style={{ display: "none" }}
                     data-signed="false"
                   >
                     {sig.signatureUrl ? (
@@ -321,7 +643,7 @@ export default function GMPReportStructuredView({
             <div className="border-b border-black pb-1 mb-1 min-h-[140px] flex items-center justify-center relative">
               <div
                 className="signature-display-box w-full flex items-center justify-center py-2"
-                style={{ display: 'none' }}
+                style={{ display: "none" }}
                 data-signed="false"
               >
                 <span className="font-serif text-base font-bold text-emerald-800 italic">

@@ -31,6 +31,43 @@ export interface Observation {
   nafdac_cgmp_reg_2021_reference?: string;
 }
 
+export interface PersonnelMetEntry {
+  id: string;
+  sn: number;
+  name: string;
+  designation: string;
+  qualification_year_institution: string;
+  years_of_experience: string;
+  contact_phone: string;
+  contact_email: string;
+}
+
+export const TYPICAL_DESIGNATIONS: string[] = [
+  "Managing Director / CEO",
+  "General Manager",
+  "Factory Manager / Plant Manager",
+  "Superintendent Pharmacist",
+  "Head of Quality Assurance (QAM)",
+  "Quality  Assurance Manager (QAM)",
+  "Quality Assurance Officer / Executive",
+  "Head of Quality Control (QCM)",
+  "Quality Control Manager (QCM)",
+  "Quality Control Analyst / Microbiologist",
+  "Head of Production / Production Manager",
+  "Production Pharmacist / Supervisor",
+  "Head of Engineering & Maintenance",
+  "HVAC / Utilities Engineer",
+  "Validation Manager / Officer",
+  "Regulatory Affairs Manager / Officer",
+  "Pharmacovigilance / Drug Safety Officer",
+  "Warehouse / Supply Chain Manager",
+  "Storekeeper / Materials Officer",
+  "Research & Development (R&D) Manager",
+  "Human Resources / Admin Manager",
+  "EHS / Safety Officer",
+  "Other (Specify)",
+];
+
 export interface ChecklistData {
   // Step 1: Meta & History
   report_doc_number: string;
@@ -55,14 +92,19 @@ export interface ChecklistData {
     past_capa_status: string;
     major_changes: string;
   };
-  // Step 2: The 6 Quality Systems
+
+  // Step 2: Attendance (Personnel Met During Inspection)
+  personnel_met: PersonnelMetEntry[];
+
+  // Step 3: The 6 Quality Systems
   pqs_score: number; pqs_notes: string;
   personnel_score: number; personnel_notes: string;
   premises_equipment_score: number; premises_equipment_notes: string;
   qualification_validation_score: number; qualification_validation_notes: string;
   material_management_score: number; material_management_notes: string;
   laboratory_control_score: number; laboratory_control_notes: string;
-  // Step 3: Synthesis & Cycle Resolution Metrics
+
+  // Step 4: Synthesis & Cycle Resolution Metrics
   critical_count: number;
   major_count: number;
   other_count: number;
@@ -126,6 +168,26 @@ const normalizeSeverity = (val: any): "critical" | "major" | "other" => {
   return "other";
 };
 
+const normalizePersonnelMet = (arr: any[]): PersonnelMetEntry[] => {
+  if (!Array.isArray(arr)) return [];
+  return arr.map((item, index) => ({
+    id: item?.id ? String(item.id) : crypto.randomUUID(),
+    sn: index + 1,
+    name: item?.name || "",
+    designation: item?.designation || "Factory Manager / Plant Manager",
+    qualification_year_institution:
+      item?.qualification_year_institution ||
+      item?.qualification ||
+      "",
+    years_of_experience:
+      item?.years_of_experience ||
+      item?.experience ||
+      "",
+    contact_phone: item?.contact_phone || item?.phone || "",
+    contact_email: item?.contact_email || item?.email || "",
+  }));
+};
+
 export default function InspectionChecklistForm({
   initialData,
   scheduledDate,
@@ -137,13 +199,23 @@ export default function InspectionChecklistForm({
   onChange,
   isReadOnly = false
 }: ChecklistFormProps) {
-  const [activeTab, setActiveTab] = useState<1 | 2 | 3>(1);
+  const [activeTab, setActiveTab] = useState<1 | 2 | 3 | 4>(1);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
   const [isCompiling, setIsCompiling] = useState(false);
   const [isAiEnhancing, setIsAiEnhancing] = useState(false);
   const [isGeolocating, setIsGeolocating] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
 
+  // Attendance new entry form state
+  const [newPersonName, setNewPersonName] = useState("");
+  const [newPersonDesignation, setNewPersonDesignation] = useState("Factory Manager / Plant Manager");
+  const [newPersonCustomDesignation, setNewPersonCustomDesignation] = useState("");
+  const [newPersonQual, setNewPersonQual] = useState("");
+  const [newPersonExp, setNewPersonExp] = useState("");
+  const [newPersonPhone, setNewPersonPhone] = useState("");
+  const [newPersonEmail, setNewPersonEmail] = useState("");
+
+  // Observation new entry form state
   const [newObsSystem, setNewObsSystem] = useState<string>("General Quality System");
   const [newObsSeverity, setNewObsSeverity] = useState<"CRITICAL" | "MAJOR" | "OTHER">("MAJOR");
   const [newObsRootCause, setNewObsRootCause] = useState<string>("SOP Deficit");
@@ -189,6 +261,7 @@ export default function InspectionChecklistForm({
       co_inspectors: initialCoList.length > 0 ? initialCoList : parseInspectorList(coInspectors),
       trainees: initialTraineeList.length > 0 ? initialTraineeList : parseInspectorList(traineeInspectors),
       historical_baseline: initialData?.historical_baseline || { prev_date_type: "", prev_team: "", past_capa_status: "", major_changes: "" },
+      personnel_met: normalizePersonnelMet(initialData?.personnel_met || []),
       pqs_score: initialData?.pqs_score ?? 100, pqs_notes: initialData?.pqs_notes || "",
       personnel_score: initialData?.personnel_score ?? 100, personnel_notes: initialData?.personnel_notes || "",
       premises_equipment_score: initialData?.premises_equipment_score ?? 100, premises_equipment_notes: initialData?.premises_equipment_notes || "",
@@ -272,6 +345,7 @@ export default function InspectionChecklistForm({
           major_changes: initialData.historical_baseline?.major_changes ?? prev.historical_baseline.major_changes,
         },
         activities_carried_out: Array.isArray(initialData.activities_carried_out) ? initialData.activities_carried_out : prev.activities_carried_out,
+        personnel_met: normalizePersonnelMet(initialData.personnel_met ?? prev.personnel_met),
         observations: normalizeObservations(initialData.observations ?? prev.observations),
         capa_first_submitted_at: initialData.capa_first_submitted_at ?? prev.capa_first_submitted_at,
         capa_approved_at: initialData.capa_approved_at ?? prev.capa_approved_at,
@@ -286,6 +360,63 @@ export default function InspectionChecklistForm({
       onChange(formData);
     }
   }, [formData, onChange]);
+
+  // Attendance Handlers
+  const addPersonnelMet = () => {
+    if (isReadOnly || !newPersonName.trim()) return;
+    const resolvedDesignation =
+      newPersonDesignation === "Other (Specify)"
+        ? (newPersonCustomDesignation.trim() || "Other")
+        : newPersonDesignation;
+
+    setFormData(prev => {
+      const nextList: PersonnelMetEntry[] = [
+        ...prev.personnel_met,
+        {
+          id: crypto.randomUUID(),
+          sn: prev.personnel_met.length + 1,
+          name: newPersonName.trim(),
+          designation: resolvedDesignation,
+          qualification_year_institution: newPersonQual.trim(),
+          years_of_experience: newPersonExp.trim(),
+          contact_phone: newPersonPhone.trim(),
+          contact_email: newPersonEmail.trim(),
+        },
+      ];
+      return { ...prev, personnel_met: nextList };
+    });
+
+    setNewPersonName("");
+    setNewPersonCustomDesignation("");
+    setNewPersonQual("");
+    setNewPersonExp("");
+    setNewPersonPhone("");
+    setNewPersonEmail("");
+  };
+
+  const updatePersonnelMetField = (
+    id: string,
+    field: keyof Omit<PersonnelMetEntry, "id" | "sn">,
+    value: string
+  ) => {
+    if (isReadOnly) return;
+    setFormData(prev => ({
+      ...prev,
+      personnel_met: prev.personnel_met.map(person =>
+        person.id === id ? { ...person, [field]: value } : person
+      ),
+    }));
+  };
+
+  const removePersonnelMet = (id: string) => {
+    if (isReadOnly) return;
+    setFormData(prev => ({
+      ...prev,
+      personnel_met: prev.personnel_met
+        .filter(person => person.id !== id)
+        .map((person, index) => ({ ...person, sn: index + 1 })),
+    }));
+  };
 
   const handleInspectorChange = (
     type: 'co_inspectors' | 'trainees',
@@ -434,6 +565,7 @@ export default function InspectionChecklistForm({
         setFormData(prev => ({
           ...prev,
           ...data.enhancedFields,
+          personnel_met: prev.personnel_met,
           observations: normalizedAiObs ?? prev.observations,
         }));
         alert("AI successfully fleshed out and professionalized the report notes with PIC/S & NAFDAC references! You can now review and make any final edits.");
@@ -479,7 +611,7 @@ export default function InspectionChecklistForm({
   return (
     <div className="bg-slate-900 border border-slate-700/60 rounded-xl p-6 shadow-2xl space-y-6">
       {/* Header Tabs Navigation */}
-      <div className="flex border-b border-slate-700">
+      <div className="flex flex-wrap border-b border-slate-700">
         <button
           type="button"
           onClick={() => setActiveTab(1)}
@@ -494,13 +626,16 @@ export default function InspectionChecklistForm({
         <button
           type="button"
           onClick={() => setActiveTab(2)}
-          className={`py-2 px-4 text-xs font-semibold uppercase tracking-wider transition border-b-2 ${
+          className={`py-2 px-4 text-xs font-semibold uppercase tracking-wider transition border-b-2 flex items-center gap-1.5 ${
             activeTab === 2
               ? "border-blue-500 text-blue-400 bg-blue-950/20"
               : "border-transparent text-slate-400 hover:text-slate-200"
           }`}
         >
-          2. The 6 Quality Systems
+          <span>2. Attendance</span>
+          <span className="bg-slate-800 text-slate-300 text-[10px] px-1.5 py-0.2 rounded-full border border-slate-700">
+            {formData.personnel_met.length}
+          </span>
         </button>
         <button
           type="button"
@@ -511,7 +646,18 @@ export default function InspectionChecklistForm({
               : "border-transparent text-slate-400 hover:text-slate-200"
           }`}
         >
-          3. Synthesis & Recommendations
+          3. The 6 Quality Systems
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab(4)}
+          className={`py-2 px-4 text-xs font-semibold uppercase tracking-wider transition border-b-2 ${
+            activeTab === 4
+              ? "border-blue-500 text-blue-400 bg-blue-950/20"
+              : "border-transparent text-slate-400 hover:text-slate-200"
+          }`}
+        >
+          4. Synthesis & Recommendations
         </button>
       </div>
 
@@ -766,8 +912,261 @@ export default function InspectionChecklistForm({
         </div>
       )}
 
-      {/* Tab 2: The 6 Quality Systems */}
+      {/* Tab 2: Attendance (Personnel Met During Inspection) */}
       {activeTab === 2 && (
+        <div className="space-y-6 animate-fadeIn">
+          {!isReadOnly && (
+            <div className="bg-slate-950 p-4 rounded-lg border border-slate-800 space-y-4">
+              <div className="flex items-center justify-between">
+                <h3 className="text-xs font-semibold text-blue-400 uppercase tracking-wider">
+                  2.1 Log Personnel Met During Inspection / Interview
+                </h3>
+                <span className="text-[11px] font-mono text-slate-400">
+                  Next S/N: #{formData.personnel_met.length + 1}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">Full Name *</label>
+                  <input
+                    type="text"
+                    value={newPersonName}
+                    onChange={(e) => setNewPersonName(e.target.value)}
+                    placeholder="e.g. Adhik Gadade"
+                    className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">Designation *</label>
+                  <select
+                    value={newPersonDesignation}
+                    onChange={(e) => setNewPersonDesignation(e.target.value)}
+                    className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
+                  >
+                    {TYPICAL_DESIGNATIONS.map((role) => (
+                      <option key={role} value={role}>
+                        {role}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">
+                    Qualification / Year / Institution
+                  </label>
+                  <input
+                    type="text"
+                    value={newPersonQual}
+                    onChange={(e) => setNewPersonQual(e.target.value)}
+                    placeholder="e.g. B. Pharm / 2010 / UNILAG"
+                    className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              {newPersonDesignation === "Other (Specify)" && (
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">Specify Custom Designation</label>
+                  <input
+                    type="text"
+                    value={newPersonCustomDesignation}
+                    onChange={(e) => setNewPersonCustomDesignation(e.target.value)}
+                    placeholder="Enter staff role / title..."
+                    className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">Years of Experience</label>
+                  <input
+                    type="text"
+                    value={newPersonExp}
+                    onChange={(e) => setNewPersonExp(e.target.value)}
+                    placeholder="e.g. 15+"
+                    className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">Contact (Phone)</label>
+                  <input
+                    type="tel"
+                    value={newPersonPhone}
+                    onChange={(e) => setNewPersonPhone(e.target.value)}
+                    placeholder="e.g. 08027818434"
+                    className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 font-mono focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+
+                <div>
+                  <label className="block text-[11px] text-slate-400 mb-1">Contact (Email)</label>
+                  <input
+                    type="email"
+                    value={newPersonEmail}
+                    onChange={(e) => setNewPersonEmail(e.target.value)}
+                    placeholder="e.g. pm@globorg.net"
+                    className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 font-mono focus:outline-none focus:border-blue-500"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end">
+                <button
+                  type="button"
+                  onClick={addPersonnelMet}
+                  disabled={!newPersonName.trim()}
+                  className="bg-blue-600 hover:bg-blue-500 disabled:opacity-40 text-white text-xs font-medium px-4 py-1.5 rounded transition-colors shadow-sm cursor-pointer"
+                >
+                  + Add Staff to Attendance
+                </button>
+              </div>
+            </div>
+          )}
+
+          {/* Recorded Attendance Register Table */}
+          <div className="bg-slate-800/40 border border-slate-700/60 p-4 rounded-lg space-y-3">
+            <div className="flex items-center justify-between">
+              <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
+                2.2 Recorded Attendance Register ({formData.personnel_met.length})
+              </h3>
+              <span className="text-[11px] text-slate-400">
+                Changes sync live to the GMP Report
+              </span>
+            </div>
+
+            {formData.personnel_met.length === 0 ? (
+              <p className="text-xs text-slate-500 italic py-3">
+                No facility personnel logged yet. Add staff met during the opening meeting, plant tour, or interviews above.
+              </p>
+            ) : (
+              <div className="overflow-x-auto border border-slate-700 rounded-lg">
+                <table className="w-full border-collapse text-left text-xs">
+                  <thead>
+                    <tr className="bg-slate-950/80 border-b border-slate-700 text-[10px] uppercase tracking-wider text-slate-400">
+                      <th className="p-2.5 w-12 text-center">S/N</th>
+                      <th className="p-2.5 min-w-[140px]">Name</th>
+                      <th className="p-2.5 min-w-[170px]">Designation</th>
+                      <th className="p-2.5 min-w-[180px]">Qualification / Year / Institution</th>
+                      <th className="p-2.5 w-28">Years of Exp.</th>
+                      <th className="p-2.5 min-w-[130px]">Contact (Phone)</th>
+                      <th className="p-2.5 min-w-[150px]">Contact (Email)</th>
+                      {!isReadOnly && <th className="p-2.5 w-10 text-center">Del</th>}
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-slate-800 bg-slate-900/70">
+                    {formData.personnel_met.map((person, idx) => {
+                      const isPresetRole = TYPICAL_DESIGNATIONS.includes(person.designation);
+                      return (
+                        <tr key={person.id} className="align-middle hover:bg-slate-800/40">
+                          <td className="p-2 text-center font-mono text-slate-400 font-semibold">
+                            {idx + 1}.
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="text"
+                              disabled={isReadOnly}
+                              value={person.name}
+                              onChange={(e) => updatePersonnelMetField(person.id, "name", e.target.value)}
+                              className="w-full bg-slate-950 border border-slate-700/80 rounded px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-blue-500 disabled:opacity-60"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <select
+                              disabled={isReadOnly}
+                              value={isPresetRole ? person.designation : "Other (Specify)"}
+                              onChange={(e) => {
+                                const val = e.target.value;
+                                updatePersonnelMetField(
+                                  person.id,
+                                  "designation",
+                                  val === "Other (Specify)" ? "" : val
+                                );
+                              }}
+                              className="w-full bg-slate-950 border border-slate-700/80 rounded px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-blue-500 disabled:opacity-60"
+                            >
+                              {TYPICAL_DESIGNATIONS.map((role) => (
+                                <option key={role} value={role}>
+                                  {role}
+                                </option>
+                              ))}
+                            </select>
+                            {!isPresetRole && (
+                              <input
+                                type="text"
+                                disabled={isReadOnly}
+                                value={person.designation}
+                                placeholder="Specify role..."
+                                onChange={(e) => updatePersonnelMetField(person.id, "designation", e.target.value)}
+                                className="mt-1 w-full bg-slate-950 border border-slate-700/80 rounded px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-blue-500 disabled:opacity-60"
+                              />
+                            )}
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="text"
+                              disabled={isReadOnly}
+                              value={person.qualification_year_institution}
+                              onChange={(e) => updatePersonnelMetField(person.id, "qualification_year_institution", e.target.value)}
+                              className="w-full bg-slate-950 border border-slate-700/80 rounded px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-blue-500 disabled:opacity-60"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="text"
+                              disabled={isReadOnly}
+                              value={person.years_of_experience}
+                              onChange={(e) => updatePersonnelMetField(person.id, "years_of_experience", e.target.value)}
+                              className="w-full bg-slate-950 border border-slate-700/80 rounded px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-blue-500 disabled:opacity-60"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="tel"
+                              disabled={isReadOnly}
+                              value={person.contact_phone}
+                              onChange={(e) => updatePersonnelMetField(person.id, "contact_phone", e.target.value)}
+                              className="w-full bg-slate-950 border border-slate-700/80 rounded px-2 py-1 text-xs text-slate-200 font-mono focus:outline-none focus:border-blue-500 disabled:opacity-60"
+                            />
+                          </td>
+                          <td className="p-2">
+                            <input
+                              type="email"
+                              disabled={isReadOnly}
+                              value={person.contact_email}
+                              onChange={(e) => updatePersonnelMetField(person.id, "contact_email", e.target.value)}
+                              className="w-full bg-slate-950 border border-slate-700/80 rounded px-2 py-1 text-xs text-slate-200 font-mono focus:outline-none focus:border-blue-500 disabled:opacity-60"
+                            />
+                          </td>
+                          {!isReadOnly && (
+                            <td className="p-2 text-center">
+                              <button
+                                type="button"
+                                onClick={() => removePersonnelMet(person.id)}
+                                className="text-rose-400 hover:text-rose-300 text-xs font-bold px-1.5 py-0.5"
+                                title="Remove staff member"
+                              >
+                                ✕
+                              </button>
+                            </td>
+                          )}
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* Tab 3: The 6 Quality Systems */}
+      {activeTab === 3 && (
         <div className="space-y-4 animate-fadeIn">
           {qualitySystemsConfigs.map(sys => (
             <div key={sys.key} className="bg-slate-800/40 border border-slate-700/60 p-4 rounded-lg space-y-3">
@@ -800,8 +1199,8 @@ export default function InspectionChecklistForm({
         </div>
       )}
 
-      {/* Tab 3: Synthesis, Observations & Submit */}
-      {activeTab === 3 && (
+      {/* Tab 4: Synthesis, Observations & Submit */}
+      {activeTab === 4 && (
         <div className="space-y-6 animate-fadeIn">
           {!isReadOnly && (
             <div className="bg-slate-950 p-4 rounded-lg border border-slate-800 space-y-3 my-4">
