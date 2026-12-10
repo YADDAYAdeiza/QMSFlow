@@ -3,7 +3,10 @@ import puppeteer from "puppeteer-core";
 import chromium from "@sparticuz/chromium";
 import fs from "fs";
 
-// Common Windows Chrome paths
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+// Common Windows Chrome / Edge paths for local development
 const WINDOWS_CHROME_PATHS = [
   "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
@@ -11,9 +14,9 @@ const WINDOWS_CHROME_PATHS = [
 ];
 
 function getLocalExecutablePath(): string {
-  for (const path of WINDOWS_CHROME_PATHS) {
-    if (fs.existsSync(path)) {
-      return path;
+  for (const candidatePath of WINDOWS_CHROME_PATHS) {
+    if (fs.existsSync(candidatePath)) {
+      return candidatePath;
     }
   }
   throw new Error(
@@ -22,6 +25,8 @@ function getLocalExecutablePath(): string {
 }
 
 export async function POST(req: NextRequest) {
+  let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
+
   try {
     const { reportHtml, docNumber } = await req.json();
 
@@ -33,16 +38,16 @@ export async function POST(req: NextRequest) {
     }
 
     const isProduction = process.env.NODE_ENV === "production";
+    const executablePath = isProduction
+      ? await chromium.executablePath()
+      : getLocalExecutablePath();
 
-    // Launch headless Chromium configured for serverless / local environments
-    const browser = await puppeteer.launch({
+    browser = await puppeteer.launch({
       args: isProduction
         ? chromium.args
         : ["--no-sandbox", "--disable-setuid-sandbox"],
       defaultViewport: isProduction ? chromium.defaultViewport : null,
-      executablePath: isProduction
-        ? await chromium.executablePath()
-        : getLocalExecutablePath(),
+      executablePath,
       headless: isProduction ? chromium.headless : true,
     });
 
@@ -74,28 +79,33 @@ export async function POST(req: NextRequest) {
 
     await page.setContent(fullDocumentHtml, { waitUntil: "networkidle0" });
 
-    // Generate A4 binary buffer
     const pdfBuffer = await page.pdf({
       format: "A4",
       printBackground: true,
       margin: { top: "15mm", bottom: "15mm", left: "15mm", right: "15mm" },
     });
 
-    await browser.close();
+    const safeFileName = String(docNumber || "GMP_Inspection_Report").replace(
+      /[^a-zA-Z0-9_-]/g,
+      "_"
+    );
 
-    // Stream binary directly back to client
-    return new NextResponse(pdfBuffer, {
+    return new NextResponse(new Uint8Array(pdfBuffer), {
       status: 200,
       headers: {
         "Content-Type": "application/pdf",
-        "Content-Disposition": `attachment; filename="${docNumber || "GMP_Inspection_Report"}.pdf"`,
+        "Content-Disposition": `attachment; filename="${safeFileName}.pdf"`,
       },
     });
   } catch (err: any) {
     console.error("PDF Export Handler Error:", err);
     return NextResponse.json(
-      { error: err.message || "Failed to render PDF binary." },
+      { error: err?.message || "Failed to render PDF binary." },
       { status: 500 }
     );
+  } finally {
+    if (browser) {
+      await browser.close().catch(() => {});
+    }
   }
 }

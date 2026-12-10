@@ -477,10 +477,10 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
         <View style={styles.signatureGrid} wrap={false}>
           <View style={styles.sigBlock}>
             <View style={styles.sigImageContainer}>
-              <PdfImage src="/MudSig-removebg-preview.png" style={styles.sigImage} />
+              <PdfImage src="/WaheedSign.png" style={styles.sigImage} />
             </View>
-            <Text style={styles.boldText}>Mudashir I. A</Text>
-            <Text style={styles.boldText}>Divisional Deputy Director</Text>
+            <Text style={styles.boldText}>Waheed Agboola</Text>
+            <Text style={styles.boldText}>Director</Text>
             <Text style={{ fontSize: 7.0 }}>For: Director-General (NAFDAC)</Text>
           </View>
         </View>
