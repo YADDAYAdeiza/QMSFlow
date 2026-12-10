@@ -66,7 +66,7 @@ const styles = StyleSheet.create({
     fontFamily: "Times-Roman",
   },
   recipientBlock: {
-    marginTop:8,
+    marginTop: 8,
     marginBottom: 8,
     lineHeight: 0.5,
     fontFamily: "Times-Roman",
@@ -282,38 +282,55 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
     year: "numeric",
   });
 
-  const obsList = data?.observations || [];
-  const criticalItems = obsList.filter((o) => (o.severity || "").toUpperCase() === "CRITICAL");
-  const majorItems = obsList.filter((o) => (o.severity || "").toUpperCase() === "MAJOR");
-  const otherItems = obsList.filter(
-    (o) => !["CRITICAL", "MAJOR"].includes((o.severity || "").toUpperCase())
+  // =========================================================================
+  // OBSERVATION FILTERING & LOOPING COMMENTED OUT FOR STATIC TEMPLATE MODE
+  // =========================================================================
+  // const obsList = data?.observations || [];
+  // const criticalItems = obsList.filter((o) => (o.severity || "").toUpperCase() === "CRITICAL");
+  // const majorItems = obsList.filter((o) => (o.severity || "").toUpperCase() === "MAJOR");
+  // const otherItems = obsList.filter(
+  //   (o) => !["CRITICAL", "MAJOR"].includes((o.severity || "").toUpperCase())
+  // );
+  //
+  // const renderTableRows = (items: any[], defaultTimeline: string) => {
+  //   if (items.length === 0) {
+  //     return (
+  //       <View style={styles.tableRow} wrap={false}>
+  //         <Text style={{ width: "100%", padding: 2, textAlign: "center", fontStyle: "italic", color: "#64748b" }}>
+  //           Nil
+  //         </Text>
+  //       </View>
+  //     );
+  //   }
+  //
+  //   return items.map((item, idx) => (
+  //     <View key={item.id || idx} style={styles.tableRow} wrap={false}>
+  //       <Text style={[styles.colSN, styles.boldText]}>{idx + 1}</Text>
+  //       <Text style={styles.colFinding}>{item.deficiency || item.text || item.description || "N/A"}</Text>
+  //       <Text style={styles.colRoot}>{item.rootCause || "Pending RCA"}</Text>
+  //       <Text style={styles.colCorrection}>{item.proposedCorrection || "N/A"}</Text>
+  //       <Text style={styles.colPreventive}>{item.preventiveAction || "N/A"}</Text>
+  //       <Text style={styles.colIndicator}>{item.indicatorsForCompletion || "CAPA Report & SOPs"}</Text>
+  //       <Text style={styles.colTimeline}>{item.timeline || defaultTimeline}</Text>
+  //       <Text style={styles.colResp}>{item.responsiblePerson || "QA Manager"}</Text>
+  //       <Text style={[styles.colStatus, styles.boldText]}>{item.status || "Pending"}</Text>
+  //     </View>
+  //   ));
+  // };
+
+  const renderTemplateSampleRow = (defaultTimeline: string) => (
+    <View style={styles.tableRow} wrap={false}>
+      <Text style={[styles.colSN, styles.boldText]}>1</Text>
+      <Text style={styles.colFinding}>[Sample observation placeholder]</Text>
+      <Text style={styles.colRoot}>Pending RCA</Text>
+      <Text style={styles.colCorrection}>N/A</Text>
+      <Text style={styles.colPreventive}>N/A</Text>
+      <Text style={styles.colIndicator}>CAPA Report & SOPs</Text>
+      <Text style={styles.colTimeline}>{defaultTimeline}</Text>
+      <Text style={styles.colResp}>QA Manager</Text>
+      <Text style={[styles.colStatus, styles.boldText]}>Pending</Text>
+    </View>
   );
-
-  const renderTableRows = (items: any[], defaultTimeline: string) => {
-    if (items.length === 0) {
-      return (
-        <View style={styles.tableRow} wrap={false}>
-          <Text style={{ width: "100%", padding: 2, textAlign: "center", fontStyle: "italic", color: "#64748b" }}>
-            Nil
-          </Text>
-        </View>
-      );
-    }
-
-    return items.map((item, idx) => (
-      <View key={item.id || idx} style={styles.tableRow} wrap={false}>
-        <Text style={[styles.colSN, styles.boldText]}>{idx + 1}</Text>
-        <Text style={styles.colFinding}>{item.deficiency || item.text || item.description || "N/A"}</Text>
-        <Text style={styles.colRoot}>{item.rootCause || "Pending RCA"}</Text>
-        <Text style={styles.colCorrection}>{item.proposedCorrection || "N/A"}</Text>
-        <Text style={styles.colPreventive}>{item.preventiveAction || "N/A"}</Text>
-        <Text style={styles.colIndicator}>{item.indicatorsForCompletion || "CAPA Report & SOPs"}</Text>
-        <Text style={styles.colTimeline}>{item.timeline || defaultTimeline}</Text>
-        <Text style={styles.colResp}>{item.responsiblePerson || "QA Manager"}</Text>
-        <Text style={[styles.colStatus, styles.boldText]}>{item.status || "Pending"}</Text>
-      </View>
-    ));
-  };
 
   return (
     <Document>
@@ -394,7 +411,8 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
               Critical
             </Text>
           </View>
-          {renderTableRows(criticalItems, "Immediate")}
+          {/* {renderTableRows(criticalItems, "Immediate")} */}
+          {renderTemplateSampleRow("Immediate")}
 
           {/* Major Section Banner */}
           <View style={[styles.sectionHeaderRow, { backgroundColor: "#fef3c7" }]} wrap={false}>
@@ -402,7 +420,8 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
               Major
             </Text>
           </View>
-          {renderTableRows(majorItems, "30 Days")}
+          {/* {renderTableRows(majorItems, "30 Days")} */}
+          {renderTemplateSampleRow("30 Days")}
 
           {/* Others Section Banner */}
           <View style={[styles.sectionHeaderRow, { backgroundColor: "#f1f5f9" }]} wrap={false}>
@@ -410,7 +429,8 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
               Others
             </Text>
           </View>
-          {renderTableRows(otherItems, "60 Days")}
+          {/* {renderTableRows(otherItems, "60 Days")} */}
+          {renderTemplateSampleRow("60 Days")}
         </View>
 
         {/* Standalone Sign-Off Block */}
@@ -436,23 +456,6 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
             </View>
           </View>
 
-          {/* Managing Director Block */}
-          {/* <Text style={styles.capaRoleTitle}>Managing Director</Text>
-          <View style={styles.capaLineRow}>
-            <Text>Name: </Text>
-            <View style={styles.dottedLine} />
-          </View>
-          <View style={styles.capaSubRow}>
-            <View style={{ flexDirection: "row", alignItems: "center", width: "65%" }}>
-              <Text>Signature: </Text>
-              <View style={styles.dottedLine} />
-            </View>
-            <View style={{ flexDirection: "row", alignItems: "center", width: "30%" }}>
-              <Text>Date: </Text>
-              <View style={styles.dottedLine} />
-            </View>
-          </View> */}
-
           {/* Footnote Explanation */}
           <Text style={styles.capaFootnote}>
             *The “Responsible Person” is the person responsible at the manufacturing facility for the implementation of the CAPA plan.
@@ -468,7 +471,7 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
         <Text style={styles.bodyParagraph}>
           Kindly acknowledge receipt.
         </Text>
-        
+
         <Text style={styles.bodyParagraph}>
           Thank you.
         </Text>
@@ -493,7 +496,7 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
               <Text>Plot 2932 Olusegun Obasanjo Way, Wuse Zone 7, Abuja</Text>
               <Text>Tel: +234-9-2905701 | E-mail: nafdac@nafdac.gov.ng</Text>
             </View>
-            
+
             {/* Black Vertical Line Separator */}
             <View style={styles.footerDivider} />
 
