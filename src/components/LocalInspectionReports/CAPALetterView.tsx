@@ -437,7 +437,7 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
           </View>
 
           {/* Managing Director Block */}
-          <Text style={styles.capaRoleTitle}>Managing Director</Text>
+          {/* <Text style={styles.capaRoleTitle}>Managing Director</Text>
           <View style={styles.capaLineRow}>
             <Text>Name: </Text>
             <View style={styles.dottedLine} />
@@ -451,7 +451,7 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
               <Text>Date: </Text>
               <View style={styles.dottedLine} />
             </View>
-          </View>
+          </View> */}
 
           {/* Footnote Explanation */}
           <Text style={styles.capaFootnote}>
