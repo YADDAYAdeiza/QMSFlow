@@ -267,6 +267,8 @@ interface CAPALetterProps {
     effectiveAddress?: string;
     facilityAddress?: string;
     inspectionTitle?: string;
+    logoSrc?: string;
+    signatureSrc?: string;
     observations?: any[];
     [key: string]: any;
   };
@@ -281,6 +283,9 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
     month: "long",
     year: "numeric",
   });
+
+  const logoSrc = data?.logoSrc || "/nafdac_logo2-removebg-preview.png";
+  const signatureSrc = data?.signatureSrc || "/WaheedSign.png";
 
   // =========================================================================
   // OBSERVATION FILTERING & LOOPING COMMENTED OUT FOR STATIC TEMPLATE MODE
@@ -337,7 +342,7 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
       <Page size="A4" style={styles.page}>
         {/* Header Block */}
         <View style={styles.header}>
-          <PdfImage src="/nafdac_logo2-removebg-preview.png" style={styles.logo} />
+          <PdfImage src={logoSrc} style={styles.logo} />
           <View style={styles.headerTextContainer}>
             <Text style={styles.headerTitle}>
               NATIONAL AGENCY FOR FOOD AND DRUG{"\n"}ADMINISTRATION AND CONTROL
@@ -480,7 +485,7 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
         <View style={styles.signatureGrid} wrap={false}>
           <View style={styles.sigBlock}>
             <View style={styles.sigImageContainer}>
-              <PdfImage src="/WaheedSign.png" style={styles.sigImage} />
+              <PdfImage src={signatureSrc} style={styles.sigImage} />
             </View>
             <Text style={styles.boldText}>Waheed Agboola</Text>
             <Text style={styles.boldText}>Director</Text>

@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import puppeteer from "puppeteer-core";
 import chromium from "@sparticuz/chromium";
 import fs from "fs";
+import path from "path";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,6 +25,48 @@ function getLocalExecutablePath(): string {
   );
 }
 
+function getMimeType(filePath: string): string {
+  const ext = path.extname(filePath).toLowerCase();
+  if (ext === ".jpg" || ext === ".jpeg") return "image/jpeg";
+  if (ext === ".webp") return "image/webp";
+  if (ext === ".svg") return "image/svg+xml";
+  return "image/png";
+}
+
+function inlinePublicImagesInHtml(html: string): string {
+  const publicDir = path.join(process.cwd(), "public");
+  const cache = new Map<string, string>();
+
+  // Matches src="/some/path.png" or src='/some/path.png' (ignoring // protocol-relative URLs)
+  return html.replace(
+    /(<img\b[^>]*?\bsrc=["'])(\/(?!\/)[^"']+)(["'][^>]*>)/gi,
+    (match, prefix: string, relPath: string, suffix: string) => {
+      try {
+        const cleanPath = relPath.split("?")[0].replace(/^\/+/, "");
+        const fullPath = path.resolve(publicDir, cleanPath);
+
+        // Prevent path traversal outside /public
+        if (!fullPath.startsWith(path.resolve(publicDir) + path.sep)) {
+          return match;
+        }
+
+        if (!cache.has(fullPath)) {
+          if (!fs.existsSync(fullPath)) {
+            return match;
+          }
+          const mime = getMimeType(fullPath);
+          const base64 = fs.readFileSync(fullPath).toString("base64");
+          cache.set(fullPath, `data:${mime};base64,${base64}`);
+        }
+
+        return `${prefix}${cache.get(fullPath)}${suffix}`;
+      } catch {
+        return match;
+      }
+    }
+  );
+}
+
 export async function POST(req: NextRequest) {
   let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
 
@@ -36,6 +79,8 @@ export async function POST(req: NextRequest) {
         { status: 400 }
       );
     }
+
+    const htmlWithInlinedImages = inlinePublicImagesInHtml(String(reportHtml));
 
     const isProduction = process.env.NODE_ENV === "production";
     const executablePath = isProduction
@@ -72,7 +117,7 @@ export async function POST(req: NextRequest) {
           </style>
         </head>
         <body class="p-4 bg-white">
-          ${reportHtml}
+          ${htmlWithInlinedImages}
         </body>
       </html>
     `;

@@ -1,9 +1,10 @@
-
 // src/app/api/LocalInspectionReports/route.ts
 import { NextResponse } from "next/server";
 import nodemailer from "nodemailer";
 import { renderToBuffer } from "@react-pdf/renderer";
 import React from "react";
+import fs from "fs";
+import path from "path";
 import GMPCertificateView from "@/components/LocalInspectionReports/GMPCertificateView";
 import CAPALetterView from "@/components/LocalInspectionReports/CAPALetterView";
 import { extractInspectionData } from "@/lib/utils/inspectionReportUtils";
@@ -11,6 +12,9 @@ import {
   buildCompanyFilePath,
   uploadDossierFile,
 } from "@/lib/utils/supabaseUpload";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
 const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST || "smtp.gmail.com",
@@ -25,6 +29,26 @@ const transporter = nodemailer.createTransport({
     rejectUnauthorized: false,
   },
 });
+
+function loadPublicAssetAsDataUri(relativePublicPath: string): string | undefined {
+  try {
+    const cleanRel = relativePublicPath.replace(/^\/+/, "");
+    const fullPath = path.join(process.cwd(), "public", cleanRel);
+    if (!fs.existsSync(fullPath)) return undefined;
+    const ext = path.extname(fullPath).toLowerCase();
+    const mime =
+      ext === ".jpg" || ext === ".jpeg"
+        ? "image/jpeg"
+        : ext === ".svg"
+        ? "image/svg+xml"
+        : "image/png";
+    const buffer = fs.readFileSync(fullPath);
+    return `data:${mime};base64,${buffer.toString("base64")}`;
+  } catch (err) {
+    console.warn(`[Public Asset Load Warning] Failed for ${relativePublicPath}:`, err);
+    return undefined;
+  }
+}
 
 /**
  * Helper utility to fetch a remote PDF from storage (Supabase)
@@ -143,12 +167,21 @@ export async function POST(request: Request) {
 
         // 1. Render CAPA Letter directly to Buffer
         try {
+          const logoDataUri = loadPublicAssetAsDataUri(
+            "nafdac_logo2-removebg-preview.png"
+          );
+          const waheedSignDataUri = loadPublicAssetAsDataUri(
+            "WaheedSign.png"
+          );
+
           const capaBuffer = await renderToBuffer(
             React.createElement(CAPALetterView, {
               data: {
                 ...body,
                 certificateData,
                 observations,
+                logoSrc: logoDataUri,
+                signatureSrc: waheedSignDataUri,
               },
             }) as any
           );
