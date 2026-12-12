@@ -4,6 +4,13 @@ const nextConfig: NextConfig = {
   // Keep serverless Chromium binaries externalized so bundlers do not relocate /bin
   serverExternalPackages: ["@sparticuz/chromium", "puppeteer-core"],
 
+  // Explicitly trace @sparticuz/chromium/bin assets into the PDF API route bundle
+  outputFileTracingIncludes: {
+    "/api/LocalInspectionReports/export-pdf": [
+      "./node_modules/@sparticuz/chromium/bin/**",
+    ],
+  },
+
   typescript: {
     // Allows production builds to succeed despite type errors
     ignoreBuildErrors: true,
