@@ -197,7 +197,7 @@ export async function POST(request: Request) {
             "nafdac_logo2-removebg-preview.png"
           );
           const waheedSignDataUri = loadPublicAssetAsDataUri(
-            "Waheed_Proportional-removebg-preview.png"
+            "WaheedSign.png"
           );
 
           const capaBuffer = await renderToBuffer(
@@ -264,9 +264,11 @@ export async function POST(request: Request) {
           }
         }
 
+        // effectiveRecipientEmail
+
         const mailOptions = {
           from: `"NAFDAC VMAP Directorate" <${process.env.SMTP_USER}>`,
-          to: effectiveRecipientEmail,
+          to: "hiscript@gmail.com",
           cc: "adeiza.yusuf@nafdac.gov.ng, yadeiza@yahoo.co.uk, agboola.waheed@nafdac.gov.ng",
           subject: `NOTIFICATION OF OUTCOME OF GOOD MANUFACTURING PRACTICE (GMP) INSPECTION - ID: #${applicationId}`,
           html: `

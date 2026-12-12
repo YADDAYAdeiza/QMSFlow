@@ -218,14 +218,15 @@ const styles = StyleSheet.create({
     fontFamily: "Times-Roman",
   },
   sigImageContainer: {
-    height: 28,
+    minHeight: 130,
     justifyContent: "flex-end",
-    marginBottom: 2,
+    marginBottom: 4,
   },
   sigImage: {
-    height: 26,
-    width: 80,
+    height: 130,
+    width: 400,
     objectFit: "contain",
+    transform: [{ translateX: -40 }],
   },
 
   // Fixed Page Footer
@@ -288,6 +289,9 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
   // const signatureSrc = data?.signatureSrc || "/Waheed_Proportional-removebg-preview.png";
   const signatureSrc = "/Waheed_Proportional-removebg-preview.png";
   console.log('Signature: ', signatureSrc)
+  if (typeof window !== "undefined") {
+    alert(signatureSrc);
+  }
 
   // =========================================================================
   // OBSERVATION FILTERING & LOOPING COMMENTED OUT FOR STATIC TEMPLATE MODE
