@@ -197,7 +197,7 @@ export async function POST(request: Request) {
             "nafdac_logo2-removebg-preview.png"
           );
           const waheedSignDataUri = loadPublicAssetAsDataUri(
-            "WaheedSign.png"
+            "Waheed_Proportional-removebg-preview.png"
           );
 
           const capaBuffer = await renderToBuffer(

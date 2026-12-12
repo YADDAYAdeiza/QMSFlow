@@ -285,7 +285,9 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
   });
 
   const logoSrc = data?.logoSrc || "/nafdac_logo2-removebg-preview.png";
-  const signatureSrc = data?.signatureSrc || "/Waheed_Proportional-removebg-preview.png";
+  // const signatureSrc = data?.signatureSrc || "/Waheed_Proportional-removebg-preview.png";
+  const signatureSrc = "/Waheed_Proportional-removebg-preview.png";
+  console.log('Signature: ', signatureSrc)
 
   // =========================================================================
   // OBSERVATION FILTERING & LOOPING COMMENTED OUT FOR STATIC TEMPLATE MODE
