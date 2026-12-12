@@ -10,6 +10,7 @@ import ReportRichTextEditor from "./ReportRichTextEditor";
 import GMPReportStructuredView from "./GMPReportStructuredView";
 import { uploadDossierPdf, buildCompanyFilePath } from "@/lib/utils/supabaseUpload";
 import CertificateOrCapaPreviewTab from "@/components/LocalInspectionReports/CertificateOrCapaPreviewTab";
+import CAPALetterPreviewPanel from "@/components/LocalInspectionReports/CAPALetterPreviewPanel";
 
 const BASE_CHECKLIST_TEMPLATE = {
   report_doc_number: "OKL-LA-PRI-01-2026",
@@ -199,7 +200,9 @@ export default function GMPReportWorkspace({
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
 
-  const [activeDocTab, setActiveDocTab] = useState<"PDF" | "RTF" | "CERTIFICATE" | "STRUCTURED">("STRUCTURED");
+  const [activeDocTab, setActiveDocTab] = useState<
+    "PDF" | "RTF" | "CERTIFICATE" | "CAPA_LETTER" | "STRUCTURED"
+  >("STRUCTURED");
 
   const [pdfStorageUrl, setPdfStorageUrl] = useState<string | null>(initialChecklistSnapshot?.pdfStorageUrl || null);
   const [pdfCertificateUrl, setPdfCertificateUrl] = useState<string | null>(initialChecklistSnapshot?.pdfCertificateUrl || null);
@@ -278,7 +281,12 @@ export default function GMPReportWorkspace({
   }, [initialComments]);
 
   useEffect(() => {
-    if (!isPdfViewAuthorized && (activeDocTab === "PDF" || activeDocTab === "CERTIFICATE")) {
+    if (
+      !isPdfViewAuthorized &&
+      (activeDocTab === "PDF" ||
+        activeDocTab === "CERTIFICATE" ||
+        activeDocTab === "CAPA_LETTER")
+    ) {
       setActiveDocTab("STRUCTURED");
     }
   }, [isPdfViewAuthorized, activeDocTab]);
@@ -787,6 +795,8 @@ export default function GMPReportWorkspace({
     }
   };
 
+  const currentRecommendation = checklistSnapshot?.final_recommendation || "PENDING";
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
       {/* Header Panel */}
@@ -849,7 +859,7 @@ export default function GMPReportWorkspace({
                     <button
                       type="button"
                       onClick={() => setActiveDocTab("STRUCTURED")}
-                      className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-t-lg transition-all border-t border-x whitespace-nowrap cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-bold rounded-t-lg transition-all border-t border-x whitespace-nowrap cursor-pointer ${
                         activeDocTab === "STRUCTURED"
                           ? "bg-white text-emerald-900 border-slate-200 shadow-sm"
                           : "bg-slate-200/60 text-slate-600 border-transparent hover:bg-slate-200"
@@ -861,7 +871,7 @@ export default function GMPReportWorkspace({
                     <button
                       type="button"
                       onClick={() => setActiveDocTab("RTF")}
-                      className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-t-lg transition-all border-t border-x whitespace-nowrap cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-bold rounded-t-lg transition-all border-t border-x whitespace-nowrap cursor-pointer ${
                         activeDocTab === "RTF"
                           ? "bg-white text-emerald-900 border-slate-200 shadow-sm"
                           : "bg-slate-200/60 text-slate-600 border-transparent hover:bg-slate-200"
@@ -873,7 +883,7 @@ export default function GMPReportWorkspace({
                     <button
                       type="button"
                       onClick={() => setActiveDocTab("PDF")}
-                      className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-t-lg transition-all border-t border-x whitespace-nowrap cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-bold rounded-t-lg transition-all border-t border-x whitespace-nowrap cursor-pointer ${
                         activeDocTab === "PDF"
                           ? "bg-white text-slate-800 border-slate-200 shadow-sm"
                           : "bg-slate-200/60 text-slate-600 border-transparent hover:bg-slate-200"
@@ -885,13 +895,34 @@ export default function GMPReportWorkspace({
                     <button
                       type="button"
                       onClick={() => setActiveDocTab("CERTIFICATE")}
-                      className={`inline-flex items-center gap-2 px-4 py-2.5 text-xs font-bold rounded-t-lg transition-all border-t border-x whitespace-nowrap cursor-pointer ${
+                      className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-bold rounded-t-lg transition-all border-t border-x whitespace-nowrap cursor-pointer ${
                         activeDocTab === "CERTIFICATE"
                           ? "bg-white text-amber-900 border-slate-200 shadow-sm"
                           : "bg-slate-200/60 text-slate-600 border-transparent hover:bg-slate-200"
                       }`}
                     >
                       <span>📜</span> Certificate / CAPA Preview
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => setActiveDocTab("CAPA_LETTER")}
+                      className={`inline-flex items-center gap-1.5 px-3 py-2.5 text-xs font-bold rounded-t-lg transition-all border-t border-x whitespace-nowrap cursor-pointer ${
+                        activeDocTab === "CAPA_LETTER"
+                          ? "bg-white text-amber-900 border-slate-200 shadow-sm"
+                          : "bg-slate-200/60 text-slate-600 border-transparent hover:bg-slate-200"
+                      }`}
+                    >
+                      <span>✉️</span> CAPA Letter Preview
+                      <span
+                        className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
+                          currentRecommendation === "CAPA_PENDING" || currentRecommendation === "PENDING"
+                            ? "bg-amber-100 text-amber-800"
+                            : "bg-emerald-100 text-emerald-800"
+                        }`}
+                      >
+                        {currentRecommendation}
+                      </span>
                     </button>
                   </div>
 
@@ -931,6 +962,10 @@ export default function GMPReportWorkspace({
                       ) : activeDocTab === "CERTIFICATE" ? (
                         <span className="font-sans text-xs text-amber-700 font-semibold">
                           📜 Certificate & CAPA Issuance Review
+                        </span>
+                      ) : activeDocTab === "CAPA_LETTER" ? (
+                        <span className="font-sans text-xs text-amber-800 font-semibold">
+                          ✉️ CAPA Directive Letter Preview ({currentRecommendation})
                         </span>
                       ) : (
                         <span className="font-sans text-xs text-slate-600 font-semibold">
@@ -1029,6 +1064,17 @@ export default function GMPReportWorkspace({
                     <CertificateOrCapaPreviewTab
                       applicationData={applicationData}
                       applicationId={applicationId}
+                    />
+                  </div>
+                )}
+
+                {activeDocTab === "CAPA_LETTER" && (
+                  <div className="animate-fadeIn min-h-[600px]">
+                    <CAPALetterPreviewPanel
+                      applicationId={applicationId}
+                      companyName={companyName}
+                      facilityAddress={resolvedAddress}
+                      checklistSnapshot={checklistSnapshot}
                     />
                   </div>
                 )}

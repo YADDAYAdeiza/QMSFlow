@@ -10,24 +10,24 @@ import {
 
 const styles = StyleSheet.create({
   page: {
-    paddingTop: 20,
-    paddingBottom: 46,
+    paddingTop: 22,
+    paddingBottom: 52,
     paddingHorizontal: 58.5,
     backgroundColor: "#EFF1BD", // Straw / cream background
     fontFamily: "Times-Roman",
-    fontSize: 8.5,
+    fontSize: 10.0,
     color: "#0f172a",
   },
   // Header section
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingBottom: 4,
-    marginBottom: 8,
+    paddingBottom: 5,
+    marginBottom: 10,
   },
   logo: {
-    width: 60,
-    height: 60,
+    width: 66,
+    height: 66,
     objectFit: "contain",
   },
   headerTextContainer: {
@@ -37,21 +37,21 @@ const styles = StyleSheet.create({
     // Border restricted to the text container width
     borderBottomWidth: 2.5,
     borderBottomColor: "#047857", // Dark green accent
-    paddingBottom: 3,
+    paddingBottom: 4,
   },
   // Broader Dark Green Agency Title
   headerTitle: {
-    fontSize: 16.0,
+    fontSize: 17.0,
     fontFamily: "Helvetica-Bold",
     // color: "#064e3b", // Deep dark green
     color: "#228B22", // Deep dark green
     textAlign: "center",
     letterSpacing: 0.4,
-    lineHeight: 1.12,
+    lineHeight: 1.15,
   },
   // Subtitle
   headerSubTitle: {
-    fontSize: 8.5,
+    fontSize: 9.5,
     fontFamily: "Helvetica-Bold",
     color: "#065f46", // Dark green
     marginTop: 2,
@@ -61,16 +61,16 @@ const styles = StyleSheet.create({
   metaRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginBottom: 6,
-    fontSize: 8.0,
+    marginBottom: 7,
+    fontSize: 9.5,
     fontFamily: "Times-Roman",
   },
   recipientBlock: {
     marginTop: 4,
-    marginBottom: 6,
-    lineHeight: 1.2,
+    marginBottom: 7,
+    lineHeight: 1.25,
     fontFamily: "Times-Roman",
-    fontSize: 8.5,
+    fontSize: 9.5,
   },
   boldText: {
     fontFamily: "Times-Bold",
@@ -79,29 +79,29 @@ const styles = StyleSheet.create({
   // Subject Header with BLACK bottom line
   subject: {
     fontFamily: "Times-Bold",
-    fontSize: 9.0,
+    fontSize: 10.5,
     textAlign: "center",
     borderBottomWidth: 1.5,
     borderBottomColor: "#000000", // Black border
-    paddingBottom: 2,
-    marginBottom: 6,
+    paddingBottom: 3,
+    marginBottom: 7,
     textTransform: "uppercase",
-    lineHeight: 1.15,
+    lineHeight: 1.2,
   },
   // Body Paragraphs
   bodyParagraph: {
     fontFamily: "Times-Roman",
-    marginBottom: 4,
-    lineHeight: 1.2,
+    marginBottom: 5,
+    lineHeight: 1.28,
     textAlign: "justify",
-    fontSize: 8.5,
+    fontSize: 10.0,
   },
   // Table Styling
   table: {
     width: "100%",
     borderWidth: 0.8,
     borderColor: "#475569",
-    marginTop: 4,
+    marginTop: 5,
     marginBottom: 0,
     backgroundColor: "rgba(255, 255, 255, 0.75)",
   },
@@ -110,7 +110,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#064e3b", // Deep dark green table header
     color: "#ffffff",
     fontFamily: "Helvetica-Bold",
-    fontSize: 6.5,
+    fontSize: 7.5,
   },
   sectionHeaderRow: {
     flexDirection: "row",
@@ -118,11 +118,11 @@ const styles = StyleSheet.create({
     borderTopColor: "#475569",
     borderBottomWidth: 0.5,
     borderBottomColor: "#475569",
-    padding: 1.5,
+    padding: 2,
   },
   sectionHeaderText: {
     fontFamily: "Helvetica-Bold",
-    fontSize: 6.5,
+    fontSize: 7.5,
     textTransform: "uppercase",
     width: "100%",
   },
@@ -130,57 +130,57 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     borderTopWidth: 0.5,
     borderTopColor: "#94a3b8",
-    fontSize: 6.5,
+    fontSize: 7.5,
     fontFamily: "Times-Roman",
-    minHeight: 12,
+    minHeight: 14,
   },
   // Columns
-  colSN: { width: "4%", padding: 1.5, borderRightWidth: 0.5, borderRightColor: "#475569", textAlign: "center" },
-  colFinding: { width: "22%", padding: 1.5, borderRightWidth: 0.5, borderRightColor: "#475569" },
-  colRoot: { width: "15%", padding: 1.5, borderRightWidth: 0.5, borderRightColor: "#475569" },
-  colCorrection: { width: "12%", padding: 1.5, borderRightWidth: 0.5, borderRightColor: "#475569" },
-  colPreventive: { width: "12%", padding: 1.5, borderRightWidth: 0.5, borderRightColor: "#475569" },
-  colIndicator: { width: "13%", padding: 1.5, borderRightWidth: 0.5, borderRightColor: "#475569" },
-  colTimeline: { width: "7%", padding: 1.5, borderRightWidth: 0.5, borderRightColor: "#475569" },
-  colResp: { width: "8%", padding: 1.5, borderRightWidth: 0.5, borderRightColor: "#475569" },
-  colStatus: { width: "7%", padding: 1.5 },
+  colSN: { width: "4%", padding: 2, borderRightWidth: 0.5, borderRightColor: "#475569", textAlign: "center" },
+  colFinding: { width: "22%", padding: 2, borderRightWidth: 0.5, borderRightColor: "#475569" },
+  colRoot: { width: "15%", padding: 2, borderRightWidth: 0.5, borderRightColor: "#475569" },
+  colCorrection: { width: "12%", padding: 2, borderRightWidth: 0.5, borderRightColor: "#475569" },
+  colPreventive: { width: "12%", padding: 2, borderRightWidth: 0.5, borderRightColor: "#475569" },
+  colIndicator: { width: "13%", padding: 2, borderRightWidth: 0.5, borderRightColor: "#475569" },
+  colTimeline: { width: "7%", padding: 2, borderRightWidth: 0.5, borderRightColor: "#475569" },
+  colResp: { width: "8%", padding: 2, borderRightWidth: 0.5, borderRightColor: "#475569" },
+  colStatus: { width: "7%", padding: 2 },
 
   // Standalone CAPA Sign-Off Container
   capaSignOffContainer: {
     borderWidth: 0.8,
     borderColor: "#475569",
     borderTopWidth: 0,
-    padding: 4,
+    padding: 5,
     backgroundColor: "rgba(255, 255, 255, 0.85)",
-    marginBottom: 4,
+    marginBottom: 5,
   },
   capaSignOffHeader: {
     fontFamily: "Times-Bold",
-    fontSize: 7.0,
+    fontSize: 8.0,
     color: "#020617",
-    marginBottom: 2,
+    marginBottom: 3,
   },
   capaRoleTitle: {
     fontFamily: "Times-Bold",
-    fontSize: 6.8,
+    fontSize: 7.8,
     color: "#0f172a",
-    marginTop: 2,
-    marginBottom: 1.5,
+    marginTop: 2.5,
+    marginBottom: 2,
   },
   capaLineRow: {
     flexDirection: "row",
     alignItems: "center",
-    fontSize: 6.8,
+    fontSize: 7.8,
     fontFamily: "Times-Roman",
-    marginBottom: 1.5,
+    marginBottom: 2,
   },
   capaSubRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    fontSize: 6.8,
+    fontSize: 7.8,
     fontFamily: "Times-Roman",
-    marginBottom: 2,
+    marginBottom: 2.5,
   },
   dottedLine: {
     borderBottomWidth: 0.8,
@@ -188,62 +188,62 @@ const styles = StyleSheet.create({
     borderStyle: "dotted",
     flex: 1,
     marginLeft: 4,
-    height: 7,
+    height: 8,
   },
   capaFootnote: {
     fontFamily: "Times-Italic",
-    fontSize: 5.8,
+    fontSize: 6.8,
     color: "#334155",
-    marginTop: 2,
+    marginTop: 3,
     borderTopWidth: 0.5,
     borderTopColor: "#cbd5e1",
-    paddingTop: 1.5,
+    paddingTop: 2,
   },
 
   warningText: {
-    fontSize: 6.8,
+    fontSize: 7.8,
     fontFamily: "Times-BoldItalic",
     color: "#334155",
-    marginBottom: 4,
-    lineHeight: 1.15,
+    marginBottom: 5,
+    lineHeight: 1.2,
   },
 
   // Signatures
   signatureGrid: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginTop: 3,
+    marginTop: 4,
   },
   sigBlock: {
     width: "48%",
     fontFamily: "Times-Roman",
   },
   sigImageContainer: {
-    height: 46,
+    height: 48,
     justifyContent: "flex-end",
-    marginBottom: 1,
+    marginBottom: 2,
   },
   sigImage: {
-    height: 44,
-    width: 135,
+    height: 46,
+    width: 142,
     objectFit: "contain",
   },
 
   // Fixed Page Footer
   footerContainer: {
     position: "absolute",
-    bottom: 10,
+    bottom: 12,
     left: 58.5,
     right: 58.5,
     borderTopWidth: 1.5,
     borderTopColor: "#047857", // Dark green footer accent
-    paddingTop: 3,
+    paddingTop: 4,
   },
   footerGrid: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    fontSize: 6.2,
+    fontSize: 6.8,
     fontFamily: "Helvetica",
     color: "#1e293b",
   },
@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
   footerDivider: {
     borderRightWidth: 1,
     borderRightColor: "#000000",
-    height: 22,
+    height: 24,
     marginHorizontal: 4,
   },
 });
@@ -506,7 +506,7 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
             </View>
             <Text style={styles.boldText}>Waheed Agboola</Text>
             <Text style={styles.boldText}>Director</Text>
-            <Text style={{ fontSize: 6.5 }}>For: Director-General (NAFDAC)</Text>
+            <Text style={{ fontSize: 7.5 }}>For: Director-General (NAFDAC)</Text>
           </View>
         </View>
 
