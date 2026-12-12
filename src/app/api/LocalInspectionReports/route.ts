@@ -16,6 +16,34 @@ import {
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
+const HOSTED_APP_URL = "https://qms-flow.vercel.app";
+const LOCAL_APP_URL = "http://localhost:3000";
+
+function resolveAppBaseUrl(request?: Request): string {
+  // 1. Explicit environment variable takes top priority
+  if (process.env.NEXT_PUBLIC_APP_URL && process.env.NEXT_PUBLIC_APP_URL.trim()) {
+    return process.env.NEXT_PUBLIC_APP_URL.trim().replace(/\/+$/, "");
+  }
+
+  // 2. Detect hosted request origin (e.g., https://qms-flow.vercel.app) when available
+  if (request) {
+    const forwardedHost = request.headers.get("x-forwarded-host");
+    const host = (forwardedHost || request.headers.get("host") || "").trim();
+    if (host && !host.includes("localhost") && !host.startsWith("127.0.0.1")) {
+      const forwardedProto = request.headers.get("x-forwarded-proto");
+      const proto = (forwardedProto || "https").split(",")[0].trim();
+      return `${proto}://${host}`.replace(/\/+$/, "");
+    }
+  }
+
+  // 3. Hosted production URL fallback, with localhost as third fallback
+  if (process.env.NODE_ENV !== "development") {
+    return HOSTED_APP_URL || LOCAL_APP_URL;
+  }
+
+  return LOCAL_APP_URL;
+}
+
 const transporter = nodemailer.createTransport({
   host: process.env.SMTP_HOST || "smtp.gmail.com",
   port: parseInt(process.env.SMTP_PORT || "465"),
@@ -127,6 +155,7 @@ export async function POST(request: Request) {
       direction === "FORWARD"
     ) {
       const reportPdfUrl = pdfReportUrl || pdfStorageUrl;
+      const appUrl = resolveAppBaseUrl(request);
 
       // ============================================================
       // PATHWAY 1: CAPA DIRECTIVE
@@ -139,10 +168,7 @@ export async function POST(request: Request) {
           "🚨 CAPA Requirement detected. Rendering CAPA Letter PDF..."
         );
 
-        const applicantPortalUrl = `${
-          process.env.NEXT_PUBLIC_APP_URL ||
-          "http://localhost:3000"
-        }/LocalInspectionReports/applicant/applications/${applicationId}/capa`;
+        const applicantPortalUrl = `${appUrl}/LocalInspectionReports/applicant/applications/${applicationId}/capa`;
 
         const observationListHtml =
           observations.length > 0
@@ -350,10 +376,6 @@ export async function POST(request: Request) {
 
         // 1. Render GMP Certificate directly to Buffer
         try {
-          const appUrl =
-            process.env.NEXT_PUBLIC_APP_URL ||
-            "http://localhost:3000";
-
           const certificateDataForPdf = {
             ...certificateData,
 
