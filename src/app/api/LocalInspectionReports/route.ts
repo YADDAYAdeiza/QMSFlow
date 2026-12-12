@@ -168,7 +168,7 @@ export async function POST(request: Request) {
           "🚨 CAPA Requirement detected. Rendering CAPA Letter PDF..."
         );
 
-        const applicantPortalUrl = `${appUrl}/LocalInspectionReports/applicant/applications/${applicationId}/capa`;
+        const applicantPortalUrl = `${HOSTED_APP_URL}/LocalInspectionReports/applicant/applications/${applicationId}/capa`;
 
         const observationListHtml =
           observations.length > 0
@@ -263,8 +263,6 @@ export async function POST(request: Request) {
             });
           }
         }
-
-        // effectiveRecipientEmail, , agboola.waheed@nafdac.gov.ng
 
         const mailOptions = {
           from: `"NAFDAC VMAP Directorate" <${process.env.SMTP_USER}>`,
