@@ -10,24 +10,24 @@ import {
 
 const styles = StyleSheet.create({
   page: {
-    paddingTop: 25,
-    paddingBottom: 50,
+    paddingTop: 20,
+    paddingBottom: 46,
     paddingHorizontal: 58.5,
     backgroundColor: "#EFF1BD", // Straw / cream background
     fontFamily: "Times-Roman",
-    fontSize: 9.0,
+    fontSize: 8.5,
     color: "#0f172a",
   },
   // Header section
   header: {
     flexDirection: "row",
     alignItems: "center",
-    paddingBottom: 6,
-    marginBottom: 12,
+    paddingBottom: 4,
+    marginBottom: 8,
   },
   logo: {
-    width: 70,
-    height: 70,
+    width: 60,
+    height: 60,
     objectFit: "contain",
   },
   headerTextContainer: {
@@ -37,71 +37,71 @@ const styles = StyleSheet.create({
     // Border restricted to the text container width
     borderBottomWidth: 2.5,
     borderBottomColor: "#047857", // Dark green accent
-    paddingBottom: 4,
+    paddingBottom: 3,
   },
   // Broader Dark Green Agency Title
   headerTitle: {
-    fontSize: 17.0,
+    fontSize: 16.0,
     fontFamily: "Helvetica-Bold",
     // color: "#064e3b", // Deep dark green
     color: "#228B22", // Deep dark green
     textAlign: "center",
     letterSpacing: 0.4,
-    lineHeight: 1.15,
+    lineHeight: 1.12,
   },
   // Subtitle
   headerSubTitle: {
-    fontSize: 9.0,
+    fontSize: 8.5,
     fontFamily: "Helvetica-Bold",
     color: "#065f46", // Dark green
-    marginTop: 3,
+    marginTop: 2,
     textAlign: "center",
   },
   // Meta Details
   metaRow: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginBottom: 8,
-    fontSize: 8.5,
+    marginBottom: 6,
+    fontSize: 8.0,
     fontFamily: "Times-Roman",
   },
   recipientBlock: {
-    marginTop: 8,
-    marginBottom: 8,
-    lineHeight: 0.5,
+    marginTop: 4,
+    marginBottom: 6,
+    lineHeight: 1.2,
     fontFamily: "Times-Roman",
+    fontSize: 8.5,
   },
   boldText: {
-    fontFamily: "Times-BoldItalic",
-    // fontFamily: "Times-Bold",
+    fontFamily: "Times-Bold",
     color: "#020617",
   },
   // Subject Header with BLACK bottom line
   subject: {
     fontFamily: "Times-Bold",
-    fontSize: 9.5,
+    fontSize: 9.0,
     textAlign: "center",
     borderBottomWidth: 1.5,
     borderBottomColor: "#000000", // Black border
-    paddingBottom: 3,
-    marginBottom: 8,
+    paddingBottom: 2,
+    marginBottom: 6,
     textTransform: "uppercase",
-    lineHeight: 1.2,
+    lineHeight: 1.15,
   },
   // Body Paragraphs
   bodyParagraph: {
     fontFamily: "Times-Roman",
-    marginBottom: 5,
-    lineHeight: 1.25,
+    marginBottom: 4,
+    lineHeight: 1.2,
     textAlign: "justify",
-    fontSize: 9.0,
+    fontSize: 8.5,
   },
   // Table Styling
   table: {
     width: "100%",
     borderWidth: 0.8,
     borderColor: "#475569",
-    marginTop: 6,
+    marginTop: 4,
     marginBottom: 0,
     backgroundColor: "rgba(255, 255, 255, 0.75)",
   },
@@ -110,7 +110,7 @@ const styles = StyleSheet.create({
     backgroundColor: "#064e3b", // Deep dark green table header
     color: "#ffffff",
     fontFamily: "Helvetica-Bold",
-    fontSize: 7.0,
+    fontSize: 6.5,
   },
   sectionHeaderRow: {
     flexDirection: "row",
@@ -118,11 +118,11 @@ const styles = StyleSheet.create({
     borderTopColor: "#475569",
     borderBottomWidth: 0.5,
     borderBottomColor: "#475569",
-    padding: 2,
+    padding: 1.5,
   },
   sectionHeaderText: {
     fontFamily: "Helvetica-Bold",
-    fontSize: 7.0,
+    fontSize: 6.5,
     textTransform: "uppercase",
     width: "100%",
   },
@@ -130,57 +130,57 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     borderTopWidth: 0.5,
     borderTopColor: "#94a3b8",
-    fontSize: 7.0,
+    fontSize: 6.5,
     fontFamily: "Times-Roman",
-    minHeight: 14,
+    minHeight: 12,
   },
   // Columns
-  colSN: { width: "4%", padding: 2, borderRightWidth: 0.5, borderRightColor: "#475569", textAlign: "center" },
-  colFinding: { width: "22%", padding: 2, borderRightWidth: 0.5, borderRightColor: "#475569" },
-  colRoot: { width: "15%", padding: 2, borderRightWidth: 0.5, borderRightColor: "#475569" },
-  colCorrection: { width: "12%", padding: 2, borderRightWidth: 0.5, borderRightColor: "#475569" },
-  colPreventive: { width: "12%", padding: 2, borderRightWidth: 0.5, borderRightColor: "#475569" },
-  colIndicator: { width: "13%", padding: 2, borderRightWidth: 0.5, borderRightColor: "#475569" },
-  colTimeline: { width: "7%", padding: 2, borderRightWidth: 0.5, borderRightColor: "#475569" },
-  colResp: { width: "8%", padding: 2, borderRightWidth: 0.5, borderRightColor: "#475569" },
-  colStatus: { width: "7%", padding: 2 },
+  colSN: { width: "4%", padding: 1.5, borderRightWidth: 0.5, borderRightColor: "#475569", textAlign: "center" },
+  colFinding: { width: "22%", padding: 1.5, borderRightWidth: 0.5, borderRightColor: "#475569" },
+  colRoot: { width: "15%", padding: 1.5, borderRightWidth: 0.5, borderRightColor: "#475569" },
+  colCorrection: { width: "12%", padding: 1.5, borderRightWidth: 0.5, borderRightColor: "#475569" },
+  colPreventive: { width: "12%", padding: 1.5, borderRightWidth: 0.5, borderRightColor: "#475569" },
+  colIndicator: { width: "13%", padding: 1.5, borderRightWidth: 0.5, borderRightColor: "#475569" },
+  colTimeline: { width: "7%", padding: 1.5, borderRightWidth: 0.5, borderRightColor: "#475569" },
+  colResp: { width: "8%", padding: 1.5, borderRightWidth: 0.5, borderRightColor: "#475569" },
+  colStatus: { width: "7%", padding: 1.5 },
 
   // Standalone CAPA Sign-Off Container
   capaSignOffContainer: {
     borderWidth: 0.8,
     borderColor: "#475569",
     borderTopWidth: 0,
-    padding: 5,
+    padding: 4,
     backgroundColor: "rgba(255, 255, 255, 0.85)",
-    marginBottom: 6,
+    marginBottom: 4,
   },
   capaSignOffHeader: {
     fontFamily: "Times-Bold",
-    fontSize: 7.5,
+    fontSize: 7.0,
     color: "#020617",
-    marginBottom: 4,
+    marginBottom: 2,
   },
   capaRoleTitle: {
     fontFamily: "Times-Bold",
-    fontSize: 7.0,
+    fontSize: 6.8,
     color: "#0f172a",
-    marginTop: 3,
-    marginBottom: 2,
+    marginTop: 2,
+    marginBottom: 1.5,
   },
   capaLineRow: {
     flexDirection: "row",
     alignItems: "center",
-    fontSize: 7.0,
+    fontSize: 6.8,
     fontFamily: "Times-Roman",
-    marginBottom: 2,
+    marginBottom: 1.5,
   },
   capaSubRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    fontSize: 7.0,
+    fontSize: 6.8,
     fontFamily: "Times-Roman",
-    marginBottom: 3,
+    marginBottom: 2,
   },
   dottedLine: {
     borderBottomWidth: 0.8,
@@ -188,62 +188,62 @@ const styles = StyleSheet.create({
     borderStyle: "dotted",
     flex: 1,
     marginLeft: 4,
-    height: 8,
+    height: 7,
   },
   capaFootnote: {
     fontFamily: "Times-Italic",
-    fontSize: 6.0,
+    fontSize: 5.8,
     color: "#334155",
-    marginTop: 4,
+    marginTop: 2,
     borderTopWidth: 0.5,
     borderTopColor: "#cbd5e1",
-    paddingTop: 2,
+    paddingTop: 1.5,
   },
 
   warningText: {
-    fontSize: 7.0,
+    fontSize: 6.8,
     fontFamily: "Times-BoldItalic",
     color: "#334155",
-    marginBottom: 6,
+    marginBottom: 4,
+    lineHeight: 1.15,
   },
 
   // Signatures
   signatureGrid: {
     flexDirection: "row",
     justifyContent: "space-between",
-    marginTop: 8,
+    marginTop: 3,
   },
   sigBlock: {
-    width: "45%",
+    width: "48%",
     fontFamily: "Times-Roman",
   },
   sigImageContainer: {
-    minHeight: 130,
+    height: 46,
     justifyContent: "flex-end",
-    marginBottom: 4,
+    marginBottom: 1,
   },
   sigImage: {
-    height: 130,
-    width: 400,
+    height: 44,
+    width: 135,
     objectFit: "contain",
-    transform: [{ translateX: -40 }],
   },
 
   // Fixed Page Footer
   footerContainer: {
     position: "absolute",
-    bottom: 12,
+    bottom: 10,
     left: 58.5,
     right: 58.5,
     borderTopWidth: 1.5,
     borderTopColor: "#047857", // Dark green footer accent
-    paddingTop: 4,
+    paddingTop: 3,
   },
   footerGrid: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "center",
-    fontSize: 6.5,
+    fontSize: 6.2,
     fontFamily: "Helvetica",
     color: "#1e293b",
   },
@@ -254,7 +254,7 @@ const styles = StyleSheet.create({
   footerDivider: {
     borderRightWidth: 1,
     borderRightColor: "#000000",
-    height: 24,
+    height: 22,
     marginHorizontal: 4,
   },
 });
@@ -286,12 +286,9 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
   });
 
   const logoSrc = data?.logoSrc || "/nafdac_logo2-removebg-preview.png";
-  // const signatureSrc = data?.signatureSrc || "/Waheed_Proportional-removebg-preview.png";
-  const signatureSrc = "/Waheed_Proportional-removebg-preview.png";
-  console.log('Signature: ', signatureSrc)
-  if (typeof window !== "undefined") {
-    alert(signatureSrc);
-  }
+  const signatureSrc =
+    data?.signatureSrc || "/Waheed_Proportional-removebg-preview.png";
+  console.log("Signature: ", signatureSrc);
 
   // =========================================================================
   // OBSERVATION FILTERING & LOOPING COMMENTED OUT FOR STATIC TEMPLATE MODE
@@ -303,7 +300,7 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
   //   (o) => !["CRITICAL", "MAJOR"].includes((o.severity || "").toUpperCase())
   // );
   //
-  // const renderTableRows = (items: any[], defaultTimeline: string) => {
+  // const renderTableRows = (items: any[]) => {
   //   if (items.length === 0) {
   //     return (
   //       <View style={styles.tableRow} wrap={false}>
@@ -318,28 +315,29 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
   //     <View key={item.id || idx} style={styles.tableRow} wrap={false}>
   //       <Text style={[styles.colSN, styles.boldText]}>{idx + 1}</Text>
   //       <Text style={styles.colFinding}>{item.deficiency || item.text || item.description || "N/A"}</Text>
-  //       <Text style={styles.colRoot}>{item.rootCause || "Pending RCA"}</Text>
-  //       <Text style={styles.colCorrection}>{item.proposedCorrection || "N/A"}</Text>
-  //       <Text style={styles.colPreventive}>{item.preventiveAction || "N/A"}</Text>
-  //       <Text style={styles.colIndicator}>{item.indicatorsForCompletion || "CAPA Report & SOPs"}</Text>
-  //       <Text style={styles.colTimeline}>{item.timeline || defaultTimeline}</Text>
-  //       <Text style={styles.colResp}>{item.responsiblePerson || "QA Manager"}</Text>
-  //       <Text style={[styles.colStatus, styles.boldText]}>{item.status || "Pending"}</Text>
+  //       <Text style={styles.colRoot}>{item.rootCause || ""}</Text>
+  //       <Text style={styles.colCorrection}>{item.proposedCorrection || ""}</Text>
+  //       <Text style={styles.colPreventive}>{item.preventiveAction || ""}</Text>
+  //       <Text style={styles.colIndicator}>{item.indicatorsForCompletion || ""}</Text>
+  //       <Text style={styles.colTimeline}>{item.timeline || ""}</Text>
+  //       <Text style={styles.colResp}>{item.responsiblePerson || ""}</Text>
+  //       <Text style={[styles.colStatus, styles.boldText]}>{item.status || "Open"}</Text>
   //     </View>
   //   ));
   // };
 
-  const renderTemplateSampleRow = (defaultTimeline: string) => (
+  // Company conducts RCA and proposes target completion timelines for each CAPA
+  const renderTemplateSampleRow = (correctionHint: string) => (
     <View style={styles.tableRow} wrap={false}>
       <Text style={[styles.colSN, styles.boldText]}>1</Text>
-      <Text style={styles.colFinding}>[Sample observation placeholder]</Text>
-      <Text style={styles.colRoot}>Pending RCA</Text>
-      <Text style={styles.colCorrection}>N/A</Text>
-      <Text style={styles.colPreventive}>N/A</Text>
-      <Text style={styles.colIndicator}>CAPA Report & SOPs</Text>
-      <Text style={styles.colTimeline}>{defaultTimeline}</Text>
-      <Text style={styles.colResp}>QA Manager</Text>
-      <Text style={[styles.colStatus, styles.boldText]}>Pending</Text>
+      <Text style={styles.colFinding}>[Inspection observation]</Text>
+      <Text style={styles.colRoot}>[Company RCA]</Text>
+      <Text style={styles.colCorrection}>{correctionHint}</Text>
+      <Text style={styles.colPreventive}>[CA & PA actions]</Text>
+      <Text style={styles.colIndicator}>[Evidence / KPI]</Text>
+      <Text style={styles.colTimeline}>[Target date]</Text>
+      <Text style={styles.colResp}>[Role / Owner]</Text>
+      <Text style={styles.colStatus}>[Status]</Text>
     </View>
   );
 
@@ -378,7 +376,7 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
         </Text>
 
         {/* Body Paragraphs */}
-        <Text style={styles.bodyParagraph}>Dear Sir,</Text>
+        <Text style={styles.bodyParagraph}>Dear Sir/Madam,</Text>
 
         <Text style={styles.bodyParagraph}>
           The above subject refers.
@@ -390,7 +388,7 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
         </Text>
 
         <Text style={styles.bodyParagraph}>
-          In view of the above, you are required to develop and submit a Corrective and Preventive Action (CAPA) plan addressing each observation raised in the report. For observations classified as "major", please include supporting documentation as objective evidence of corrective actions implemented.
+          In view of the above, you are required to investigate root causes and develop a Corrective and Preventive Action (CAPA) plan—with risk-justified target completion timelines proposed by your establishment—addressing each observation raised in the report. For observations classified as "major" (and any immediate containment actions), please include supporting documentation as objective evidence of corrective and preventive actions implemented.
         </Text>
 
         <Text style={styles.bodyParagraph}>
@@ -409,9 +407,9 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
             <Text style={styles.colFinding}>Audit findings (observations)</Text>
             <Text style={styles.colRoot}>Root cause analysis</Text>
             <Text style={styles.colCorrection}>Correction</Text>
-            <Text style={styles.colPreventive}>Corrective Action(s)</Text>
+            <Text style={styles.colPreventive}>Corrective & Preventive Action(s)</Text>
             <Text style={styles.colIndicator}>Indicators for Completion</Text>
-            <Text style={styles.colTimeline}>Timeline</Text>
+            <Text style={styles.colTimeline}>Proposed Timeline</Text>
             <Text style={styles.colResp}>Responsibility</Text>
             <Text style={styles.colStatus}>CAPA Status</Text>
           </View>
@@ -422,8 +420,8 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
               Critical
             </Text>
           </View>
-          {/* {renderTableRows(criticalItems, "Immediate")} */}
-          {renderTemplateSampleRow("Immediate")}
+          {/* {renderTableRows(criticalItems)} */}
+          {renderTemplateSampleRow("[Containment / hold if needed]")}
 
           {/* Major Section Banner */}
           <View style={[styles.sectionHeaderRow, { backgroundColor: "#fef3c7" }]} wrap={false}>
@@ -431,8 +429,8 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
               Major
             </Text>
           </View>
-          {/* {renderTableRows(majorItems, "30 Days")} */}
-          {renderTemplateSampleRow("30 Days")}
+          {/* {renderTableRows(majorItems)} */}
+          {renderTemplateSampleRow("[Containment / hold if needed]")}
 
           {/* Others Section Banner */}
           <View style={[styles.sectionHeaderRow, { backgroundColor: "#f1f5f9" }]} wrap={false}>
@@ -440,8 +438,8 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
               Others
             </Text>
           </View>
-          {/* {renderTableRows(otherItems, "60 Days")} */}
-          {renderTemplateSampleRow("60 Days")}
+          {/* {renderTableRows(otherItems)} */}
+          {renderTemplateSampleRow("[Correction / N/A]")}
         </View>
 
         {/* Standalone Sign-Off Block */}
@@ -452,6 +450,23 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
 
           {/* Responsible Person Block */}
           <Text style={styles.capaRoleTitle}>*Responsible Person:</Text>
+          <View style={styles.capaLineRow}>
+            <Text>Name: </Text>
+            <View style={styles.dottedLine} />
+          </View>
+          <View style={styles.capaSubRow}>
+            <View style={{ flexDirection: "row", alignItems: "center", width: "65%" }}>
+              <Text>Signature: </Text>
+              <View style={styles.dottedLine} />
+            </View>
+            <View style={{ flexDirection: "row", alignItems: "center", width: "30%" }}>
+              <Text>Date: </Text>
+              <View style={styles.dottedLine} />
+            </View>
+          </View>
+
+          {/* Managing Director Block */}
+          <Text style={styles.capaRoleTitle}>Managing Director:</Text>
           <View style={styles.capaLineRow}>
             <Text>Name: </Text>
             <View style={styles.dottedLine} />
@@ -480,11 +495,7 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
 
         {/* Concluding Paragraphs */}
         <Text style={styles.bodyParagraph}>
-          Kindly acknowledge receipt.
-        </Text>
-
-        <Text style={styles.bodyParagraph}>
-          Thank you.
+          Kindly acknowledge receipt. Thank you.
         </Text>
 
         {/* Signatures Grid */}
@@ -495,7 +506,7 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
             </View>
             <Text style={styles.boldText}>Waheed Agboola</Text>
             <Text style={styles.boldText}>Director</Text>
-            <Text style={{ fontSize: 7.0 }}>For: Director-General (NAFDAC)</Text>
+            <Text style={{ fontSize: 6.5 }}>For: Director-General (NAFDAC)</Text>
           </View>
         </View>
 
