@@ -1,4 +1,3 @@
-// @/app/api/applications/save-draft/route.ts
 import { NextResponse } from "next/server";
 import { createClient } from "@/utils/supabase/server";
 
@@ -21,6 +20,26 @@ const mergeSnapshotWithExisting = (prevSnap: any, nextSnap: any) => {
     ...baseNext,
   };
 
+  if (Array.isArray(baseNext.signed_inspectors)) {
+    merged.signed_inspectors = Array.from(
+      new Set(
+        baseNext.signed_inspectors
+          .map((s: any) => String(s).trim().toLowerCase())
+          .filter(Boolean)
+      )
+    );
+  } else if (Array.isArray(basePrev.signed_inspectors)) {
+    merged.signed_inspectors = Array.from(
+      new Set(
+        basePrev.signed_inspectors
+          .map((s: any) => String(s).trim().toLowerCase())
+          .filter(Boolean)
+      )
+    );
+  } else {
+    merged.signed_inspectors = [];
+  }
+
   for (const key of HTML_KEYS) {
     if (
       (merged[key] === undefined || merged[key] === null || merged[key] === "") &&
@@ -42,7 +61,8 @@ export async function POST(request: Request) {
 
     // 1. EXTRACT IDENTIFIER (Check applicationId first, fallback to report_doc_number)
     const applicationId = payload?.applicationId || payload?.checklistSnapshot?.application_id;
-    const applicationNumber = payload?.applicationNumber || payload?.checklistSnapshot?.report_doc_number;
+    const applicationNumber =
+      payload?.applicationNumber || payload?.checklistSnapshot?.report_doc_number;
 
     if (!applicationId && !applicationNumber) {
       console.warn("Payload parsing failed: Missing identifier in payload", payload);
@@ -90,9 +110,7 @@ export async function POST(request: Request) {
     }
 
     const previousSnapshot =
-      currentDetails?.checklistSnapshot ||
-      currentDetails?.savedChecklistSnapshot ||
-      {};
+      currentDetails?.checklistSnapshot || currentDetails?.savedChecklistSnapshot || {};
 
     const mergedChecklistSnapshot = mergeSnapshotWithExisting(
       previousSnapshot,

@@ -15,7 +15,7 @@ import {
   uniqueIndex,
 } from "drizzle-orm/pg-core";
 import { relations } from "drizzle-orm";
-
+import { sql } from "drizzle-orm";
 
 // ==========================================
 // 1. MASTER TABLES & SYSTEM CONFIGURATIONS
@@ -405,6 +405,112 @@ export const inspectionObservationsAnalytics = pgTable(
     severityIdx: index("idx_obs_severity").on(table.severity),
     rootCauseIdx: index("idx_obs_root_cause").on(table.rootCauseCategory),
   })
+);
+
+
+
+// 1. Dedicated Routine Schedule Batches
+export const scheduleBatchesRoutine = pgTable("schedule_batches_routine", {
+  id: uuid("id").defaultRandom().primaryKey().notNull(),
+  batchReference: varchar("batch_reference", { length: 100 }).notNull().unique(),
+  title: varchar("title", { length: 255 }).notNull(),
+  startDate: date("start_date").notNull(),
+  endDate: date("end_date").notNull(),
+  status: varchar("status", { length: 50 }).notNull().default("DRAFT"),
+  currentPoint: varchar("current_point", { length: 100 })
+    .notNull()
+    .default("Divisional Deputy Director IRSD Routing"),
+  endorsedBy: uuid("endorsed_by"),
+  approvedBy: uuid("approved_by"),
+  history: jsonb("history").default([]),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow(),
+  updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow(),
+});
+
+// 2. Dedicated Routine Inspection Schedules
+export const inspectionSchedulesRoutine = pgTable(
+  "inspection_schedules_routine",
+  {
+    id: uuid("id").defaultRandom().primaryKey().notNull(),
+    facilityId: uuid("facility_id")
+      .notNull()
+      .references(() => facilities.id, { onDelete: "cascade" }),
+    riskRating: varchar("risk_rating", { length: 10 }),
+    scheduledDate: date("scheduled_date"),
+    nextInspectionDate: date("next_inspection_date"),
+    status: varchar("status", { length: 50 }).default("SCHEDULED"),
+    createdBy: uuid("created_by"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`timezone('utc'::text, now())`),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .default(sql`timezone('utc'::text, now())`),
+    batchId: uuid("batch_id").references(() => routineScheduleBatches.id, {
+      onDelete: "set null",
+    }),
+    details: jsonb("details").default({}),
+  },
+  (table) => [
+    index("idx_routine_schedules_facility_id").on(table.facilityId),
+    index("idx_routine_schedules_batch_id").on(table.batchId),
+    index("idx_routine_schedules_scheduled_date").on(table.scheduledDate),
+  ]
+);
+
+// 3. Dedicated Routine Inspection Team Assignments
+export const inspectionTeamAssignmentsRoutine = pgTable(
+  "inspection_team_assignments_routine",
+  {
+    id: uuid("id").defaultRandom().primaryKey().notNull(),
+    scheduleId: uuid("schedule_id")
+      .notNull()
+      .references(() => inspectionSchedulesRoutine.id, { onDelete: "cascade" }),
+    inspectorId: uuid("inspector_id").notNull(),
+    role: varchar("role", { length: 50 }).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .default(sql`timezone('utc'::text, now())`),
+  },
+  (table) => [
+    uniqueIndex("unique_inspector_per_routine_schedule").on(
+      table.scheduleId,
+      table.inspectorId
+    ),
+  ]
+);
+
+// 4. Dedicated Routine Risk Assessments
+export const riskAssessmentsRoutine = pgTable(
+  "risk_assessments_routine",
+  {
+    id: serial("id").primaryKey().notNull(),
+    facilityId: uuid("facility_id")
+      .notNull()
+      .references(() => facilities.id, { onDelete: "cascade" }),
+    applicationId: integer("application_id").references(() => applications.id, {
+      onDelete: "set null",
+    }),
+    complexityScore: integer("complexity_score"),
+    criticalityScore: integer("criticality_score"),
+    intrinsicLevel: varchar("intrinsic_level", { length: 10 }),
+    sraStatus: text("sra_status").default("FALSE"),
+    majorDeficiencies: integer("major_deficiencies").default(0),
+    criticalDeficiencies: integer("critical_deficiencies").default(0),
+    otherDeficiencies: integer("other_deficiencies").default(0),
+    complianceLevel: varchar("compliance_level", { length: 10 }),
+    overallRiskRating: varchar("overall_risk_rating", { length: 10 }),
+    nextInspectionDate: timestamp("next_inspection_date", { mode: "date" }),
+    status: varchar("status", { length: 20 }).default("COMPLETED"),
+    sourceStage: varchar("source_stage", { length: 50 }).default(
+      "RETROSPECTIVE_CATEGORIZATION"
+    ),
+    createdAt: timestamp("created_at", { mode: "date" }).defaultNow(),
+    updatedAt: timestamp("updated_at", { mode: "date" }).defaultNow(),
+  },
+  (table) => [
+    index("idx_risk_assessments_routine_facility_id").on(table.facilityId),
+  ]
 );
 
 // ==========================================

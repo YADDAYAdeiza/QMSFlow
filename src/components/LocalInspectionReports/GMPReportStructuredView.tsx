@@ -24,9 +24,12 @@ const ALL_ACTIVITIES = [
 ];
 
 const parseList = (val: any): string[] => {
-  if (Array.isArray(val)) return val.filter(v => typeof v === "string" && v.trim().length > 0);
+  if (Array.isArray(val)) return val.filter((v) => typeof v === "string" && v.trim().length > 0);
   if (typeof val === "string" && val.trim()) {
-    return val.split(",").map(s => s.trim()).filter(Boolean);
+    return val
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
   }
   return [];
 };
@@ -43,7 +46,7 @@ const plainTextToHtml = (text: string): string => {
   if (!clean) return "<p></p>";
   return clean
     .split(/\n{2,}/)
-    .map(para => `<p>${escapeHtml(para).replace(/\n/g, "<br/>")}</p>`)
+    .map((para) => `<p>${escapeHtml(para).replace(/\n/g, "<br/>")}</p>`)
     .join("");
 };
 
@@ -108,7 +111,7 @@ function EditableNarrativeBlock({
 
     const firstTable = editorEl.querySelector("table") as HTMLTableElement | null;
     if (firstTable) {
-      setActiveTable(prev => (prev && editorEl.contains(prev) ? prev : firstTable));
+      setActiveTable((prev) => (prev && editorEl.contains(prev) ? prev : firstTable));
     }
   }, []);
 
@@ -453,6 +456,18 @@ function EditableNarrativeBlock({
   );
 }
 
+const isCardSigned = (signedInspectors: string[], normalizedCardName: string): boolean => {
+  return signedInspectors.some((signedName) => {
+    const cleanSigned = String(signedName || "").trim().toLowerCase();
+    if (!cleanSigned || !normalizedCardName) return false;
+    return (
+      cleanSigned === normalizedCardName ||
+      normalizedCardName.includes(cleanSigned) ||
+      cleanSigned.includes(normalizedCardName)
+    );
+  });
+};
+
 export default function GMPReportStructuredView({
   checklistSnapshot,
   companyName,
@@ -465,10 +480,14 @@ export default function GMPReportStructuredView({
   const effectiveDocNo = docNumber || data.report_doc_number || `OKL-LA-PRI-01-2026`;
   const auditDate = data.inspection_dates || "Inspection Dates Pending";
   const siteName = data.inspected_site_name || companyName || "Registered Establishment";
-  const facilityAddress = data.facility_address || data.inspected_site_address || "Registered Facility Address";
+  const facilityAddress =
+    data.facility_address || data.inspected_site_address || "Registered Facility Address";
 
   const activitiesCarriedOut = parseList(data.activities_carried_out);
   const personnelMet = Array.isArray(data.personnel_met) ? data.personnel_met : [];
+  const signedInspectors: string[] = Array.isArray(data.signed_inspectors)
+    ? data.signed_inspectors.map((s: any) => String(s).trim().toLowerCase()).filter(Boolean)
+    : [];
 
   const updateField = (key: string, value: any) => {
     if (!onUpdateSnapshot) return;
@@ -507,6 +526,9 @@ export default function GMPReportStructuredView({
       signatureUrl: userSignaturesMap[name],
     });
   });
+
+  const dddCardName = "pharm. (mrs.) uba florence";
+  const dddSigned = isCardSigned(signedInspectors, dddCardName);
 
   const observations = Array.isArray(data.observations) ? data.observations : [];
 
@@ -595,9 +617,15 @@ export default function GMPReportStructuredView({
       {/* Distribution & Metadata Box */}
       <div className="grid grid-cols-2 border border-black p-3 mb-6 bg-slate-50/50 text-[11px]">
         <div>
-          <p><span className="font-bold">Report Doc. No:</span> {effectiveDocNo}</p>
-          <p><span className="font-bold">Audit Date:</span> {auditDate}</p>
-          <p><span className="font-bold">Application ID:</span> #{applicationId}</p>
+          <p>
+            <span className="font-bold">Report Doc. No:</span> {effectiveDocNo}
+          </p>
+          <p>
+            <span className="font-bold">Audit Date:</span> {auditDate}
+          </p>
+          <p>
+            <span className="font-bold">Application ID:</span> #{applicationId}
+          </p>
           {data.latitude && data.longitude && (
             <p className="mt-1 font-mono text-[10px] text-slate-600">
               <span className="font-bold">GPS:</span> {data.latitude}, {data.longitude}
@@ -620,15 +648,33 @@ export default function GMPReportStructuredView({
           1. General Information & Inspection Scope
         </h3>
         <div className="border border-black p-3 space-y-2.5">
-          <p><span className="font-bold">Inspected Site Address:</span> {facilityAddress}</p>
-          <p><span className="font-bold">Type of Inspection:</span> {data.type_of_inspection || "Pre-Registration Inspection (PRI)"}</p>
+          <p>
+            <span className="font-bold">Inspected Site Address:</span> {facilityAddress}
+          </p>
+          <p>
+            <span className="font-bold">Type of Inspection:</span>{" "}
+            {data.type_of_inspection || "Pre-Registration Inspection (PRI)"}
+          </p>
 
           <div>
             <p className="font-bold">Inspection Team Members:</p>
             <ul className="list-disc list-inside pl-2 text-slate-700">
-              <li>Lead Inspector: <span className="font-semibold text-black">{leadInspectorName || "Unassigned"}</span></li>
-              <li>Co-Inspectors: <span className="font-semibold text-black">{coInspectorsList.length > 0 ? coInspectorsList.join(", ") : "None"}</span></li>
-              <li>Trainee Inspectors: <span className="font-semibold text-black">{traineesList.length > 0 ? traineesList.join(", ") : "None"}</span></li>
+              <li>
+                Lead Inspector:{" "}
+                <span className="font-semibold text-black">{leadInspectorName || "Unassigned"}</span>
+              </li>
+              <li>
+                Co-Inspectors:{" "}
+                <span className="font-semibold text-black">
+                  {coInspectorsList.length > 0 ? coInspectorsList.join(", ") : "None"}
+                </span>
+              </li>
+              <li>
+                Trainee Inspectors:{" "}
+                <span className="font-semibold text-black">
+                  {traineesList.length > 0 ? traineesList.join(", ") : "None"}
+                </span>
+              </li>
             </ul>
           </div>
 
@@ -701,9 +747,7 @@ export default function GMPReportStructuredView({
             ) : (
               personnelMet.map((person: any, idx: number) => (
                 <tr key={person.id || idx} className="align-top">
-                  <td className="border-r border-black p-2 text-center font-semibold">
-                    {idx + 1}.
-                  </td>
+                  <td className="border-r border-black p-2 text-center font-semibold">{idx + 1}.</td>
                   <td className="border-r border-black p-2 font-medium text-slate-900">
                     {person.name || "—"}
                   </td>
@@ -731,7 +775,9 @@ export default function GMPReportStructuredView({
         {data.attendance_sheet_url && (
           <div className="flex items-center justify-between border border-black bg-emerald-50/60 px-3 py-2 text-[11px]">
             <span>
-              <span className="font-bold text-emerald-950">Documentary Evidence (04_Correspondence):</span>{" "}
+              <span className="font-bold text-emerald-950">
+                Documentary Evidence (04_Correspondence):
+              </span>{" "}
               Signed Physical Attendance Sheet ({data.attendance_sheet_filename || "Attached Scan"})
             </span>
             <a
@@ -818,8 +864,10 @@ export default function GMPReportStructuredView({
                 const sev = String(obs.severity || "OTHER").toUpperCase();
                 const textDesc = obs.text || obs.observation_text || "";
                 const picsRef = obs.pics_reference || obs.picsReference || obs.reference || "";
-                const gmp2021Ref = obs.nafdac_gmp_2021_reference || obs.nafdacGmp2021Reference || "";
-                const cgmp2021Ref = obs.nafdac_cgmp_reg_2021_reference || obs.nafdacCgmpReg2021Reference || "";
+                const gmp2021Ref =
+                  obs.nafdac_gmp_2021_reference || obs.nafdacGmp2021Reference || "";
+                const cgmp2021Ref =
+                  obs.nafdac_cgmp_reg_2021_reference || obs.nafdacCgmpReg2021Reference || "";
 
                 return (
                   <tr key={obs.id || idx} className="align-top">
@@ -844,10 +892,20 @@ export default function GMPReportStructuredView({
                     </td>
                     <td className="p-2 font-mono text-[10px] text-slate-700 bg-slate-50/50 space-y-1">
                       {gmp2021Ref && (
-                        <p><span className="font-semibold text-slate-900">GMP Guidelines (2021):</span> {gmp2021Ref}</p>
+                        <p>
+                          <span className="font-semibold text-slate-900">
+                            GMP Guidelines (2021):
+                          </span>{" "}
+                          {gmp2021Ref}
+                        </p>
                       )}
                       {cgmp2021Ref && (
-                        <p><span className="font-semibold text-slate-900">cGMP Regulations (2021):</span> {cgmp2021Ref}</p>
+                        <p>
+                          <span className="font-semibold text-slate-900">
+                            cGMP Regulations (2021):
+                          </span>{" "}
+                          {cgmp2021Ref}
+                        </p>
                       )}
                       {!gmp2021Ref && !cgmp2021Ref && (
                         <span>NAFDAC GMP Guidelines / cGMP Regs 2021</span>
@@ -889,13 +947,19 @@ export default function GMPReportStructuredView({
         <div className="grid grid-cols-2 gap-6 pt-2 items-end">
           {signatureCards.map((sig, idx) => {
             const normalizedCardName = sig.name.trim().toLowerCase();
+            const cardSigned = isCardSigned(signedInspectors, normalizedCardName);
+
             return (
-              <div key={idx} className="text-center p-2 flex flex-col justify-end" data-card-name={normalizedCardName}>
+              <div
+                key={idx}
+                className="text-center p-2 flex flex-col justify-end"
+                data-card-name={normalizedCardName}
+              >
                 <div className="border-b border-black pb-1 mb-1 min-h-[140px] flex items-center justify-center relative">
                   <div
                     className="signature-display-box w-full flex items-center justify-center py-2"
-                    style={{ display: "none" }}
-                    data-signed="false"
+                    style={{ display: cardSigned ? "flex" : "none" }}
+                    data-signed={cardSigned ? "true" : "false"}
                   >
                     {sig.signatureUrl ? (
                       <img
@@ -909,7 +973,10 @@ export default function GMPReportStructuredView({
                       </span>
                     )}
                   </div>
-                  <span className="text-[10px] text-slate-400 italic unsigned-placeholder absolute">
+                  <span
+                    className="text-[10px] text-slate-400 italic unsigned-placeholder"
+                    style={{ display: cardSigned ? "none" : "block" }}
+                  >
                     [{sig.name} Signature Pending]
                   </span>
                 </div>
@@ -921,18 +988,24 @@ export default function GMPReportStructuredView({
           })}
 
           {/* Divisional Deputy Director Endorsement Card */}
-          <div className="text-center p-2 flex flex-col justify-end" data-card-name="pharm. (mrs.) uba florence">
+          <div
+            className="text-center p-2 flex flex-col justify-end"
+            data-card-name={dddCardName}
+          >
             <div className="border-b border-black pb-1 mb-1 min-h-[140px] flex items-center justify-center relative">
               <div
                 className="signature-display-box w-full flex items-center justify-center py-2"
-                style={{ display: "none" }}
-                data-signed="false"
+                style={{ display: dddSigned ? "flex" : "none" }}
+                data-signed={dddSigned ? "true" : "false"}
               >
                 <span className="font-serif text-base font-bold text-emerald-800 italic">
                   Signed by Pharm. (Mrs.) Uba Florence
                 </span>
               </div>
-              <span className="text-[10px] text-slate-400 italic unsigned-placeholder absolute">
+              <span
+                className="text-[10px] text-slate-400 italic unsigned-placeholder"
+                style={{ display: dddSigned ? "none" : "block" }}
+              >
                 [DDD Signature Pending]
               </span>
             </div>

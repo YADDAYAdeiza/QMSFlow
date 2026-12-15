@@ -5,21 +5,21 @@ import { useState, useEffect, useRef } from "react";
 import { buildCompanyFilePath, uploadDossierFile } from "@/lib/utils/supabaseUpload";
 
 export type QualitySystemKey =
-  | 'pqs'
-  | 'personnel'
-  | 'premises_equipment'
-  | 'qualification_validation'
-  | 'material_management'
-  | 'laboratory_control';
+  | "pqs"
+  | "personnel"
+  | "premises_equipment"
+  | "qualification_validation"
+  | "material_management"
+  | "laboratory_control";
 
 export type RootCauseCategory =
-  | 'SOP_Deficit'
-  | 'Training_Failure'
-  | 'Equipment_Breakdown'
-  | 'Design_Flaw'
-  | 'Human_Error'
-  | 'Vendor_Issue'
-  | 'Other';
+  | "SOP_Deficit"
+  | "Training_Failure"
+  | "Equipment_Breakdown"
+  | "Design_Flaw"
+  | "Human_Error"
+  | "Vendor_Issue"
+  | "Other";
 
 export interface Observation {
   id: string;
@@ -70,7 +70,6 @@ export const TYPICAL_DESIGNATIONS: string[] = [
 ];
 
 export interface ChecklistData {
-  // Step 1: Meta & History
   report_doc_number: string;
   inspection_dates: string;
   type_of_inspection: string;
@@ -78,51 +77,47 @@ export interface ChecklistData {
   inspected_site_name: string;
   notificationEmail?: string;
   site_contact_details: { phone: string; email: string; website: string };
-
-  // Geolocation Fields
   latitude?: number | string | null;
   longitude?: number | string | null;
-
   activities_carried_out: string[];
   vicinity_assessment: string;
   lead_inspector: string;
   co_inspectors: string[];
   trainees: string[];
+  signed_inspectors?: string[];
   historical_baseline: {
     prev_date_type: string;
     prev_team: string;
     past_capa_status: string;
     major_changes: string;
   };
-
-  // Step 2: Attendance (Personnel Met During Inspection + Scanned Evidence)
   personnel_met: PersonnelMetEntry[];
   attendance_sheet_url?: string;
   attendance_sheet_filename?: string;
-
-  // Step 3: The 6 Quality Systems
-  pqs_score: number; pqs_notes: string;
-  personnel_score: number; personnel_notes: string;
-  premises_equipment_score: number; premises_equipment_notes: string;
-  qualification_validation_score: number; qualification_validation_notes: string;
-  material_management_score: number; material_management_notes: string;
-  laboratory_control_score: number; laboratory_control_notes: string;
-
-  // Step 4: Synthesis & Cycle Resolution Metrics
+  pqs_score: number;
+  pqs_notes: string;
+  personnel_score: number;
+  personnel_notes: string;
+  premises_equipment_score: number;
+  premises_equipment_notes: string;
+  qualification_validation_score: number;
+  qualification_validation_notes: string;
+  material_management_score: number;
+  material_management_notes: string;
+  laboratory_control_score: number;
+  laboratory_control_notes: string;
   critical_count: number;
   major_count: number;
   other_count: number;
   observations: Observation[];
   final_recommendation: string;
-
-  // Analytics Tracking Stamps
   capa_first_submitted_at?: string;
   capa_approved_at?: string;
   rework_cycle_count?: number;
 }
 
 interface ChecklistFormProps {
-  initialData?: Partial<ChecklistData> & Record<string, any> | null;
+  initialData?: (Partial<ChecklistData> & Record<string, any>) | null;
   companyId?: string;
   applicationId?: string;
   companyName?: string;
@@ -147,24 +142,54 @@ interface QualitySystemConfig {
 }
 
 const Spinner = () => (
-  <svg className="animate-spin h-3.5 w-3.5 text-current" xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-    <circle className="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="4"></circle>
-    <path className="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+  <svg
+    className="animate-spin h-3.5 w-3.5 text-current"
+    xmlns="http://www.w3.org/2000/svg"
+    fill="none"
+    viewBox="0 0 24 24"
+  >
+    <circle
+      className="opacity-25"
+      cx="12"
+      cy="12"
+      r="10"
+      stroke="currentColor"
+      strokeWidth="4"
+    ></circle>
+    <path
+      className="opacity-75"
+      fill="currentColor"
+      d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"
+    ></path>
   </svg>
 );
 
 const resolveInitialEmail = (data?: Record<string, any> | null) => {
-  return data?.notificationEmail || data?.site_contact_details?.email || data?.applicant_email || "";
+  return (
+    data?.notificationEmail || data?.site_contact_details?.email || data?.applicant_email || ""
+  );
 };
 
-const resolveInitialInspector = (data?: Record<string, any> | null, fallbackInspector?: string) => {
-  return data?.lead_inspector || data?.leadInspector || data?.inspector_name || fallbackInspector || "";
+const resolveInitialInspector = (
+  data?: Record<string, any> | null,
+  fallbackInspector?: string
+) => {
+  return (
+    data?.lead_inspector ||
+    data?.leadInspector ||
+    data?.inspector_name ||
+    fallbackInspector ||
+    ""
+  );
 };
 
 const parseInspectorList = (val: any): string[] => {
-  if (Array.isArray(val)) return val.map(v => String(v).trim()).filter(Boolean);
-  if (typeof val === 'string' && val.trim()) {
-    return val.split(',').map(item => item.trim()).filter(Boolean);
+  if (Array.isArray(val)) return val.map((v) => String(v).trim()).filter(Boolean);
+  if (typeof val === "string" && val.trim()) {
+    return val
+      .split(",")
+      .map((item) => item.trim())
+      .filter(Boolean);
   }
   return [];
 };
@@ -179,21 +204,112 @@ const normalizeSeverity = (val: any): "critical" | "major" | "other" => {
 const normalizePersonnelMet = (arr: any[]): PersonnelMetEntry[] => {
   if (!Array.isArray(arr)) return [];
   return arr.map((item, index) => ({
-    id: item?.id ? String(item.id) : crypto.randomUUID(),
+    id: item?.id ? String(item.id) : `person-${index}`,
     sn: index + 1,
     name: item?.name || "",
     designation: item?.designation || "Factory Manager / Plant Manager",
     qualification_year_institution:
-      item?.qualification_year_institution ||
-      item?.qualification ||
-      "",
-    years_of_experience:
-      item?.years_of_experience ||
-      item?.experience ||
-      "",
+      item?.qualification_year_institution || item?.qualification || "",
+    years_of_experience: item?.years_of_experience || item?.experience || "",
     contact_phone: item?.contact_phone || item?.phone || "",
     contact_email: item?.contact_email || item?.email || "",
   }));
+};
+
+const normalizeObservations = (obsArray: any[]): Observation[] => {
+  if (!Array.isArray(obsArray)) return [];
+  return obsArray.map((item, index) => ({
+    id: item?.id ? String(item.id) : `obs-${index}`,
+    severity: normalizeSeverity(item?.severity),
+    system_category:
+      item?.system_category || item?.quality_system || item?.qualitySystem || "pqs",
+    text: item?.text || item?.observation_text || "",
+    root_cause_category: item?.root_cause_category || item?.rootCauseCategory || "",
+    pics_reference: item?.pics_reference || item?.picsReference || item?.reference || "",
+    nafdac_gmp_2021_reference:
+      item?.nafdac_gmp_2021_reference || item?.nafdacGmp2021Reference || "",
+    nafdac_cgmp_reg_2021_reference:
+      item?.nafdac_cgmp_reg_2021_reference || item?.nafdacCgmpReg2021Reference || "",
+  }));
+};
+
+const buildFormDataFromProps = (
+  initialData: (Partial<ChecklistData> & Record<string, any>) | null | undefined,
+  companyName?: string,
+  scheduledDate?: string,
+  applicationType = "",
+  leadInspectorName?: string,
+  coInspectors?: string[] | string,
+  traineeInspectors?: string[] | string
+): ChecklistData => {
+  const resolvedEmail = resolveInitialEmail(initialData);
+  const initialCoList = parseInspectorList(
+    initialData?.co_inspectors || initialData?.coInspectors
+  );
+  const initialTraineeList = parseInspectorList(
+    initialData?.trainee_inspectors ?? initialData?.trainees ?? initialData?.traineeInspectors
+  );
+  const resolvedAppType = applicationType || initialData?.application_type || "";
+
+  return {
+    report_doc_number: initialData?.report_doc_number || "OKL-LA-PRI-01-2026",
+    inspection_dates: initialData?.inspection_dates || scheduledDate || "",
+    type_of_inspection: initialData?.inspectionTypeMeta || "PRI",
+    application_type: resolvedAppType,
+    inspected_site_name:
+      initialData?.inspected_site_name ||
+      companyName ||
+      initialData?.company_name ||
+      "Orange Kalbe Limited",
+    notificationEmail: resolvedEmail,
+    site_contact_details: {
+      phone: initialData?.site_contact_details?.phone || initialData?.phone || "",
+      email: resolvedEmail,
+      website: initialData?.site_contact_details?.website || initialData?.website || "",
+    },
+    latitude: initialData?.latitude ?? initialData?.facility?.latitude ?? "",
+    longitude: initialData?.longitude ?? initialData?.facility?.longitude ?? "",
+    activities_carried_out: Array.isArray(initialData?.activities_carried_out)
+      ? initialData.activities_carried_out
+      : [],
+    vicinity_assessment: initialData?.vicinity_assessment || "",
+    lead_inspector: resolveInitialInspector(initialData, leadInspectorName),
+    co_inspectors: initialCoList.length > 0 ? initialCoList : parseInspectorList(coInspectors),
+    trainees:
+      initialTraineeList.length > 0 ? initialTraineeList : parseInspectorList(traineeInspectors),
+    signed_inspectors: Array.isArray(initialData?.signed_inspectors)
+      ? initialData.signed_inspectors
+      : [],
+    historical_baseline: initialData?.historical_baseline || {
+      prev_date_type: "",
+      prev_team: "",
+      past_capa_status: "",
+      major_changes: "",
+    },
+    personnel_met: normalizePersonnelMet(initialData?.personnel_met || []),
+    attendance_sheet_url: initialData?.attendance_sheet_url || "",
+    attendance_sheet_filename: initialData?.attendance_sheet_filename || "",
+    pqs_score: initialData?.pqs_score ?? 100,
+    pqs_notes: initialData?.pqs_notes || "",
+    personnel_score: initialData?.personnel_score ?? 100,
+    personnel_notes: initialData?.personnel_notes || "",
+    premises_equipment_score: initialData?.premises_equipment_score ?? 100,
+    premises_equipment_notes: initialData?.premises_equipment_notes || "",
+    qualification_validation_score: initialData?.qualification_validation_score ?? 100,
+    qualification_validation_notes: initialData?.qualification_validation_notes || "",
+    material_management_score: initialData?.material_management_score ?? 100,
+    material_management_notes: initialData?.material_management_notes || "",
+    laboratory_control_score: initialData?.laboratory_control_score ?? 100,
+    laboratory_control_notes: initialData?.laboratory_control_notes || "",
+    critical_count: initialData?.critical_count ?? 0,
+    major_count: initialData?.major_count ?? 0,
+    other_count: initialData?.other_count ?? 0,
+    observations: normalizeObservations(initialData?.observations),
+    final_recommendation: initialData?.final_recommendation || "PENDING",
+    capa_first_submitted_at: initialData?.capa_first_submitted_at || "",
+    capa_approved_at: initialData?.capa_approved_at || "",
+    rework_cycle_count: initialData?.rework_cycle_count ?? 0,
+  };
 };
 
 export default function InspectionChecklistForm({
@@ -209,7 +325,7 @@ export default function InspectionChecklistForm({
   onSave,
   onSaveDraft,
   onChange,
-  isReadOnly = false
+  isReadOnly = false,
 }: ChecklistFormProps) {
   const [activeTab, setActiveTab] = useState<1 | 2 | 3 | 4>(1);
   const [isSavingDraft, setIsSavingDraft] = useState(false);
@@ -218,12 +334,10 @@ export default function InspectionChecklistForm({
   const [isGeolocating, setIsGeolocating] = useState(false);
   const [geoError, setGeoError] = useState<string | null>(null);
 
-  // Scanned Attendance Sheet Upload State
   const [isUploadingAttendance, setIsUploadingAttendance] = useState(false);
   const [attendanceUploadError, setAttendanceUploadError] = useState<string | null>(null);
   const attendanceFileInputRef = useRef<HTMLInputElement | null>(null);
 
-  // Attendance new entry form state
   const [newPersonName, setNewPersonName] = useState("");
   const [newPersonDesignation, setNewPersonDesignation] = useState("Factory Manager / Plant Manager");
   const [newPersonCustomDesignation, setNewPersonCustomDesignation] = useState("");
@@ -232,166 +346,82 @@ export default function InspectionChecklistForm({
   const [newPersonPhone, setNewPersonPhone] = useState("");
   const [newPersonEmail, setNewPersonEmail] = useState("");
 
-  // Observation new entry form state
   const [newObsSystem, setNewObsSystem] = useState<string>("General Quality System");
   const [newObsSeverity, setNewObsSeverity] = useState<"CRITICAL" | "MAJOR" | "OTHER">("MAJOR");
   const [newObsRootCause, setNewObsRootCause] = useState<string>("SOP Deficit");
   const [newObsText, setNewObsText] = useState<string>("");
 
-  const normalizeObservations = (obsArray: any[]): Observation[] => {
-    if (!Array.isArray(obsArray)) return [];
-    return obsArray.map(item => ({
-      id: item?.id ? String(item.id) : crypto.randomUUID(),
-      severity: normalizeSeverity(item?.severity),
-      system_category: item?.system_category || item?.quality_system || item?.qualitySystem || "pqs",
-      text: item?.text || item?.observation_text || "",
-      root_cause_category: item?.root_cause_category || item?.rootCauseCategory || "",
-      pics_reference: item?.pics_reference || item?.picsReference || item?.reference || "",
-      nafdac_gmp_2021_reference: item?.nafdac_gmp_2021_reference || item?.nafdacGmp2021Reference || "",
-      nafdac_cgmp_reg_2021_reference: item?.nafdac_cgmp_reg_2021_reference || item?.nafdacCgmpReg2021Reference || "",
-    }));
-  };
-
-  const [formData, setFormData] = useState<ChecklistData>(() => {
-    const resolvedEmail = resolveInitialEmail(initialData);
-    const initialCoList = parseInspectorList(initialData?.co_inspectors || initialData?.coInspectors);
-    const initialTraineeList = parseInspectorList(
-      initialData?.trainee_inspectors ?? initialData?.trainees ?? initialData?.traineeInspectors
-    );
-    const resolvedAppType = applicationType || initialData?.application_type || "";
-
-    return {
-      report_doc_number: initialData?.report_doc_number || "OKL-LA-PRI-01-2026",
-      inspection_dates: initialData?.inspection_dates || scheduledDate || "",
-      type_of_inspection: initialData?.inspectionTypeMeta || "PRI",
-      application_type: resolvedAppType,
-      inspected_site_name: initialData?.inspected_site_name || companyName || initialData?.company_name || "Orange Kalbe Limited",
-      notificationEmail: resolvedEmail,
-      site_contact_details: {
-        phone: initialData?.site_contact_details?.phone || initialData?.phone || "",
-        email: resolvedEmail,
-        website: initialData?.site_contact_details?.website || initialData?.website || ""
-      },
-      latitude: initialData?.latitude ?? initialData?.facility?.latitude ?? "",
-      longitude: initialData?.longitude ?? initialData?.facility?.longitude ?? "",
-      activities_carried_out: Array.isArray(initialData?.activities_carried_out) ? initialData.activities_carried_out : [],
-      vicinity_assessment: initialData?.vicinity_assessment || "",
-      lead_inspector: resolveInitialInspector(initialData, leadInspectorName),
-      co_inspectors: initialCoList.length > 0 ? initialCoList : parseInspectorList(coInspectors),
-      trainees: initialTraineeList.length > 0 ? initialTraineeList : parseInspectorList(traineeInspectors),
-      historical_baseline: initialData?.historical_baseline || { prev_date_type: "", prev_team: "", past_capa_status: "", major_changes: "" },
-      personnel_met: normalizePersonnelMet(initialData?.personnel_met || []),
-      attendance_sheet_url: initialData?.attendance_sheet_url || "",
-      attendance_sheet_filename: initialData?.attendance_sheet_filename || "",
-      pqs_score: initialData?.pqs_score ?? 100, pqs_notes: initialData?.pqs_notes || "",
-      personnel_score: initialData?.personnel_score ?? 100, personnel_notes: initialData?.personnel_notes || "",
-      premises_equipment_score: initialData?.premises_equipment_score ?? 100, premises_equipment_notes: initialData?.premises_equipment_notes || "",
-      qualification_validation_score: initialData?.qualification_validation_score ?? 100, qualification_validation_notes: initialData?.qualification_validation_notes || "",
-      material_management_score: initialData?.material_management_score ?? 100, material_management_notes: initialData?.material_management_notes || "",
-      laboratory_control_score: initialData?.laboratory_control_score ?? 100, laboratory_control_notes: initialData?.laboratory_control_notes || "",
-      critical_count: initialData?.critical_count ?? 0,
-      major_count: initialData?.major_count ?? 0,
-      other_count: initialData?.other_count ?? 0,
-      observations: normalizeObservations(initialData?.observations),
-      final_recommendation: initialData?.final_recommendation || "PENDING",
-      capa_first_submitted_at: initialData?.capa_first_submitted_at || "",
-      capa_approved_at: initialData?.capa_approved_at || "",
-      rework_cycle_count: initialData?.rework_cycle_count ?? 0,
-    };
+  const initialPropsSig = JSON.stringify({
+    initialData: initialData ?? null,
+    companyName: companyName ?? "",
+    scheduledDate: scheduledDate ?? "",
+    applicationType: applicationType ?? "",
+    leadInspectorName: leadInspectorName ?? "",
+    coInspectors: coInspectors ?? "",
+    traineeInspectors: traineeInspectors ?? "",
   });
 
-  const lastEmittedDataRef = useRef<ChecklistData | null>(null);
+  const [formData, setFormData] = useState<ChecklistData>(() =>
+    buildFormDataFromProps(
+      initialData,
+      companyName,
+      scheduledDate,
+      applicationType,
+      leadInspectorName,
+      coInspectors,
+      traineeInspectors
+    )
+  );
+
+  const lastAppliedPropsSigRef = useRef<string>(initialPropsSig);
+  const lastEmittedFormSigRef = useRef<string>(JSON.stringify(formData));
+  const skipNextOnChangeRef = useRef<boolean>(false);
 
   useEffect(() => {
-    if (applicationType) {
-      setFormData(prev => (prev.application_type === applicationType ? prev : { ...prev, application_type: applicationType }));
+    if (initialPropsSig === lastAppliedPropsSigRef.current) {
+      return;
     }
-  }, [applicationType]);
+    lastAppliedPropsSigRef.current = initialPropsSig;
 
-  useEffect(() => {
-    if (leadInspectorName && !formData.lead_inspector) {
-      setFormData(prev => ({ ...prev, lead_inspector: leadInspectorName }));
+    const nextBuilt = buildFormDataFromProps(
+      initialData,
+      companyName,
+      scheduledDate,
+      applicationType,
+      leadInspectorName,
+      coInspectors,
+      traineeInspectors
+    );
+
+    const nextSerialized = JSON.stringify(nextBuilt);
+    if (nextSerialized !== lastEmittedFormSigRef.current) {
+      lastEmittedFormSigRef.current = nextSerialized;
+      skipNextOnChangeRef.current = true;
+      setFormData(nextBuilt);
     }
-  }, [leadInspectorName, formData.lead_inspector]);
+  }, [
+    initialPropsSig,
+    initialData,
+    companyName,
+    scheduledDate,
+    applicationType,
+    leadInspectorName,
+    coInspectors,
+    traineeInspectors,
+  ]);
 
   useEffect(() => {
-    setFormData(prev => {
-      let updated = false;
-      const parsedCoProp = parseInspectorList(coInspectors);
-      const parsedTraineeProp = parseInspectorList(traineeInspectors);
-
-      let nextCo = [...prev.co_inspectors];
-      let nextTrainees = [...prev.trainees];
-
-      if (prev.co_inspectors.length === 0 && parsedCoProp.length > 0) {
-        nextCo = parsedCoProp;
-        updated = true;
-      }
-
-      if (prev.trainees.length === 0 && parsedTraineeProp.length > 0) {
-        nextTrainees = parsedTraineeProp;
-        updated = true;
-      }
-
-      return updated ? { ...prev, co_inspectors: nextCo, trainees: nextTrainees } : prev;
-    });
-  }, [coInspectors, traineeInspectors]);
-
-  useEffect(() => {
-    if (!initialData) return;
-    const isEcho = lastEmittedDataRef.current && initialData === lastEmittedDataRef.current;
-
-    if (!isEcho) {
-      const resolvedEmail = resolveInitialEmail(initialData);
-      const parsedInitialCo = parseInspectorList(initialData.co_inspectors);
-      const parsedInitialTrainees = parseInspectorList(initialData.trainees ?? initialData.traineeInspectors);
-
-      setFormData(prev => ({
-        ...prev,
-        ...initialData,
-        application_type: applicationType || initialData.application_type || prev.application_type || "",
-        inspected_site_name: initialData.inspected_site_name || companyName || initialData.company_name || prev.inspected_site_name,
-        lead_inspector: resolveInitialInspector(initialData, leadInspectorName) || prev.lead_inspector,
-        co_inspectors: parsedInitialCo.length > 0
-          ? parsedInitialCo
-          : (prev.co_inspectors.length > 0 ? prev.co_inspectors : parseInspectorList(coInspectors)),
-        trainees: parsedInitialTrainees.length > 0
-          ? parsedInitialTrainees
-          : (prev.trainees.length > 0 ? prev.trainees : parseInspectorList(traineeInspectors)),
-        notificationEmail: resolvedEmail || prev.notificationEmail,
-        site_contact_details: {
-          phone: initialData.site_contact_details?.phone ?? initialData.phone ?? prev.site_contact_details.phone,
-          email: resolvedEmail || prev.site_contact_details.email,
-          website: initialData.site_contact_details?.website ?? initialData.website ?? prev.site_contact_details.website,
-        },
-        latitude: initialData.latitude ?? initialData.facility?.latitude ?? prev.latitude,
-        longitude: initialData.longitude ?? initialData.facility?.longitude ?? prev.longitude,
-        historical_baseline: {
-          prev_date_type: initialData.historical_baseline?.prev_date_type ?? prev.historical_baseline.prev_date_type,
-          prev_team: initialData.historical_baseline?.prev_team ?? prev.historical_baseline.prev_team,
-          past_capa_status: initialData.historical_baseline?.past_capa_status ?? prev.historical_baseline.past_capa_status,
-          major_changes: initialData.historical_baseline?.major_changes ?? prev.historical_baseline.major_changes,
-        },
-        activities_carried_out: Array.isArray(initialData.activities_carried_out) ? initialData.activities_carried_out : prev.activities_carried_out,
-        personnel_met: normalizePersonnelMet(initialData.personnel_met ?? prev.personnel_met),
-        attendance_sheet_url: initialData.attendance_sheet_url ?? prev.attendance_sheet_url,
-        attendance_sheet_filename: initialData.attendance_sheet_filename ?? prev.attendance_sheet_filename,
-        observations: normalizeObservations(initialData.observations ?? prev.observations),
-        capa_first_submitted_at: initialData.capa_first_submitted_at ?? prev.capa_first_submitted_at,
-        capa_approved_at: initialData.capa_approved_at ?? prev.capa_approved_at,
-        rework_cycle_count: initialData.rework_cycle_count ?? prev.rework_cycle_count,
-      }));
+    if (skipNextOnChangeRef.current) {
+      skipNextOnChangeRef.current = false;
+      return;
     }
-  }, [initialData?.report_doc_number, initialData?.inspected_site_name, companyName, applicationType, leadInspectorName, coInspectors, traineeInspectors]);
-
-  useEffect(() => {
-    if (onChange) {
-      lastEmittedDataRef.current = formData;
-      onChange(formData);
+    const serialized = JSON.stringify(formData);
+    if (serialized !== lastEmittedFormSigRef.current) {
+      lastEmittedFormSigRef.current = serialized;
+      onChange?.(formData);
     }
   }, [formData, onChange]);
 
-  // Scanned Attendance Sheet Upload Handler -> 04_Correspondence
   const handleAttendanceFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file || isReadOnly) return;
@@ -401,7 +431,10 @@ export default function InspectionChecklistForm({
 
     try {
       const ext = file.name.split(".").pop() || "pdf";
-      const safeDoc = (formData.report_doc_number || applicationId || "GMP").replace(/[^a-zA-Z0-9_-]/g, "_");
+      const safeDoc = (formData.report_doc_number || applicationId || "GMP").replace(
+        /[^a-zA-Z0-9_-]/g,
+        "_"
+      );
       const targetFileName = `Attendance_Sheet_${safeDoc}_${Date.now()}.${ext}`;
 
       const storagePath = buildCompanyFilePath(
@@ -414,7 +447,7 @@ export default function InspectionChecklistForm({
 
       const publicUrl = await uploadDossierFile(file, storagePath);
 
-      setFormData(prev => ({
+      setFormData((prev) => ({
         ...prev,
         attendance_sheet_url: publicUrl,
         attendance_sheet_filename: file.name,
@@ -431,26 +464,25 @@ export default function InspectionChecklistForm({
 
   const handleRemoveAttendanceEvidence = () => {
     if (isReadOnly) return;
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
       attendance_sheet_url: "",
       attendance_sheet_filename: "",
     }));
   };
 
-  // Attendance Handlers
   const addPersonnelMet = () => {
     if (isReadOnly || !newPersonName.trim()) return;
     const resolvedDesignation =
       newPersonDesignation === "Other (Specify)"
-        ? (newPersonCustomDesignation.trim() || "Other")
+        ? newPersonCustomDesignation.trim() || "Other"
         : newPersonDesignation;
 
-    setFormData(prev => {
+    setFormData((prev) => {
       const nextList: PersonnelMetEntry[] = [
         ...prev.personnel_met,
         {
-          id: crypto.randomUUID(),
+          id: `person-${prev.personnel_met.length}-${Date.now()}`,
           sn: prev.personnel_met.length + 1,
           name: newPersonName.trim(),
           designation: resolvedDesignation,
@@ -477,9 +509,9 @@ export default function InspectionChecklistForm({
     value: string
   ) => {
     if (isReadOnly) return;
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      personnel_met: prev.personnel_met.map(person =>
+      personnel_met: prev.personnel_met.map((person) =>
         person.id === id ? { ...person, [field]: value } : person
       ),
     }));
@@ -487,43 +519,40 @@ export default function InspectionChecklistForm({
 
   const removePersonnelMet = (id: string) => {
     if (isReadOnly) return;
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
       personnel_met: prev.personnel_met
-        .filter(person => person.id !== id)
+        .filter((person) => person.id !== id)
         .map((person, index) => ({ ...person, sn: index + 1 })),
     }));
   };
 
   const handleInspectorChange = (
-    type: 'co_inspectors' | 'trainees',
+    type: "co_inspectors" | "trainees",
     index: number,
     value: string
   ) => {
     if (isReadOnly) return;
-    setFormData(prev => {
+    setFormData((prev) => {
       const updated = [...(prev[type] || [])];
       updated[index] = value;
       return { ...prev, [type]: updated };
     });
   };
 
-  const addInspectorField = (type: 'co_inspectors' | 'trainees') => {
+  const addInspectorField = (type: "co_inspectors" | "trainees") => {
     if (isReadOnly) return;
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      [type]: [...(prev[type] || []), ""]
+      [type]: [...(prev[type] || []), ""],
     }));
   };
 
-  const removeInspectorField = (
-    type: 'co_inspectors' | 'trainees',
-    index: number
-  ) => {
+  const removeInspectorField = (type: "co_inspectors" | "trainees", index: number) => {
     if (isReadOnly) return;
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      [type]: (prev[type] || []).filter((_, i) => i !== index)
+      [type]: (prev[type] || []).filter((_, i) => i !== index),
     }));
   };
 
@@ -539,10 +568,10 @@ export default function InspectionChecklistForm({
     setIsGeolocating(true);
     navigator.geolocation.getCurrentPosition(
       (position) => {
-        setFormData(prev => ({
+        setFormData((prev) => ({
           ...prev,
           latitude: position.coords.latitude,
-          longitude: position.coords.longitude
+          longitude: position.coords.longitude,
         }));
         setIsGeolocating(false);
       },
@@ -569,13 +598,13 @@ export default function InspectionChecklistForm({
 
   const toggleActivity = (activity: string) => {
     if (isReadOnly) return;
-    setFormData(prev => {
+    setFormData((prev) => {
       const current = prev.activities_carried_out;
       return {
         ...prev,
         activities_carried_out: current.includes(activity)
-          ? current.filter(a => a !== activity)
-          : [...current, activity]
+          ? current.filter((a) => a !== activity)
+          : [...current, activity],
       };
     });
   };
@@ -583,7 +612,7 @@ export default function InspectionChecklistForm({
   const addObservation = () => {
     if (!newObsText.trim()) return;
 
-    const uniqueId = crypto.randomUUID();
+    const uniqueId = `obs-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
     const severityUpper = String(newObsSeverity).toUpperCase();
 
     const newObs = {
@@ -598,12 +627,16 @@ export default function InspectionChecklistForm({
       rootCauseCategory: newObsRootCause || "Uncategorized",
     } as unknown as Observation;
 
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
       observations: [...prev.observations, newObs],
-      critical_count: severityUpper === "CRITICAL" ? prev.critical_count + 1 : prev.critical_count,
+      critical_count:
+        severityUpper === "CRITICAL" ? prev.critical_count + 1 : prev.critical_count,
       major_count: severityUpper === "MAJOR" ? prev.major_count + 1 : prev.major_count,
-      other_count: (severityUpper === "OTHER" || severityUpper === "MINOR") ? prev.other_count + 1 : prev.other_count,
+      other_count:
+        severityUpper === "OTHER" || severityUpper === "MINOR"
+          ? prev.other_count + 1
+          : prev.other_count,
     }));
 
     setNewObsText("");
@@ -612,10 +645,11 @@ export default function InspectionChecklistForm({
 
   const removeObservation = (id: string, severity: "critical" | "major" | "other") => {
     if (isReadOnly) return;
-    setFormData(prev => ({
+    setFormData((prev) => ({
       ...prev,
-      observations: prev.observations.filter(o => o.id !== id),
-      critical_count: severity === "critical" ? Math.max(0, prev.critical_count - 1) : prev.critical_count,
+      observations: prev.observations.filter((o) => o.id !== id),
+      critical_count:
+        severity === "critical" ? Math.max(0, prev.critical_count - 1) : prev.critical_count,
       major_count: severity === "major" ? Math.max(0, prev.major_count - 1) : prev.major_count,
       other_count: severity === "other" ? Math.max(0, prev.other_count - 1) : prev.other_count,
     }));
@@ -632,22 +666,23 @@ export default function InspectionChecklistForm({
       });
 
       const data = await res.json();
-      console.log("AI observations:", data.enhancedFields?.observations);
-
       if (data.success && data.enhancedFields) {
         const normalizedAiObs = Array.isArray(data.enhancedFields.observations)
           ? normalizeObservations(data.enhancedFields.observations)
           : undefined;
 
-        setFormData(prev => ({
+        setFormData((prev) => ({
           ...prev,
           ...data.enhancedFields,
           personnel_met: prev.personnel_met,
           attendance_sheet_url: prev.attendance_sheet_url,
           attendance_sheet_filename: prev.attendance_sheet_filename,
+          signed_inspectors: prev.signed_inspectors,
           observations: normalizedAiObs ?? prev.observations,
         }));
-        alert("AI successfully fleshed out and professionalized the report notes with PIC/S & NAFDAC references! You can now review and make any final edits.");
+        alert(
+          "AI successfully fleshed out and professionalized the report notes with PIC/S & NAFDAC references! You can now review and make any final edits."
+        );
       } else {
         throw new Error(data.error || "Synthesis failed.");
       }
@@ -679,19 +714,54 @@ export default function InspectionChecklistForm({
   };
 
   const qualitySystemsConfigs: QualitySystemConfig[] = [
-    { key: "pqs", label: "System 1: Pharmaceutical Quality System (PQS)", scoreKey: "pqs_score", notesKey: "pqs_notes", placeholder: "Sighted Site Master File Ref..." },
-    { key: "personnel", label: "System 2: Personnel & Training Protocols", scoreKey: "personnel_score", notesKey: "personnel_notes", placeholder: "Key staff qualifications..." },
-    { key: "premises_equipment", label: "System 3: Premises and Process Equipment", scoreKey: "premises_equipment_score", notesKey: "premises_equipment_notes", placeholder: "Zoning & layout check..." },
-    { key: "qualification_validation", label: "System 4: Qualification and Validation", scoreKey: "qualification_validation_score", notesKey: "qualification_validation_notes", placeholder: "Validation Master Plan status..." },
-    { key: "material_management", label: "System 5: Material Management & Storage", scoreKey: "material_management_score", notesKey: "material_management_notes", placeholder: "Vendor audits checklist..." },
-    { key: "laboratory_control", label: "System 6: Laboratory Control (QC Operations)", scoreKey: "laboratory_control_score", notesKey: "laboratory_control_notes", placeholder: "Operations independence..." },
+    {
+      key: "pqs",
+      label: "System 1: Pharmaceutical Quality System (PQS)",
+      scoreKey: "pqs_score",
+      notesKey: "pqs_notes",
+      placeholder: "Sighted Site Master File Ref...",
+    },
+    {
+      key: "personnel",
+      label: "System 2: Personnel & Training Protocols",
+      scoreKey: "personnel_score",
+      notesKey: "personnel_notes",
+      placeholder: "Key staff qualifications...",
+    },
+    {
+      key: "premises_equipment",
+      label: "System 3: Premises and Process Equipment",
+      scoreKey: "premises_equipment_score",
+      notesKey: "premises_equipment_notes",
+      placeholder: "Zoning & layout check...",
+    },
+    {
+      key: "qualification_validation",
+      label: "System 4: Qualification and Validation",
+      scoreKey: "qualification_validation_score",
+      notesKey: "qualification_validation_notes",
+      placeholder: "Validation Master Plan status...",
+    },
+    {
+      key: "material_management",
+      label: "System 5: Material Management & Storage",
+      scoreKey: "material_management_score",
+      notesKey: "material_management_notes",
+      placeholder: "Vendor audits checklist...",
+    },
+    {
+      key: "laboratory_control",
+      label: "System 6: Laboratory Control (QC Operations)",
+      scoreKey: "laboratory_control_score",
+      notesKey: "laboratory_control_notes",
+      placeholder: "Operations independence...",
+    },
   ];
 
   const displayedAppType = formData.application_type || applicationType || "—";
 
   return (
     <div className="bg-slate-900 border border-slate-700/60 rounded-xl p-6 shadow-2xl space-y-6">
-      {/* Header Tabs Navigation */}
       <div className="flex flex-wrap border-b border-slate-700">
         <button
           type="button"
@@ -747,7 +817,6 @@ export default function InspectionChecklistForm({
         </button>
       </div>
 
-      {/* Tab 1: Site Meta, Geolocation & History Baseline */}
       {activeTab === 1 && (
         <div className="space-y-6 animate-fadeIn">
           <div className="bg-slate-800/40 border border-slate-700/60 p-4 rounded-lg space-y-4">
@@ -757,12 +826,16 @@ export default function InspectionChecklistForm({
 
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
               <div>
-                <label className="block text-xs text-slate-400 mb-1 font-medium">Report Doc Number</label>
+                <label className="block text-xs text-slate-400 mb-1 font-medium">
+                  Report Doc Number
+                </label>
                 <input
                   type="text"
                   disabled={isReadOnly}
                   value={formData.report_doc_number}
-                  onChange={e => setFormData(prev => ({ ...prev, report_doc_number: e.target.value }))}
+                  onChange={(e) =>
+                    setFormData((prev) => ({ ...prev, report_doc_number: e.target.value }))
+                  }
                   className="w-full bg-slate-900 border border-slate-700 rounded-md px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500 disabled:opacity-50 font-mono"
                 />
               </div>
@@ -775,13 +848,17 @@ export default function InspectionChecklistForm({
                   type="text"
                   disabled={isReadOnly}
                   value={formData.inspected_site_name}
-                  onChange={e => setFormData(prev => ({ ...prev, inspected_site_name: e.target.value }))}
+                  onChange={(e) =>
+                    setFormData((prev) => ({ ...prev, inspected_site_name: e.target.value }))
+                  }
                   className="w-full bg-slate-900 border border-slate-700 rounded-md px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500 disabled:opacity-50"
                 />
               </div>
 
               <div>
-                <label className="block text-xs text-slate-400 mb-1 font-medium">Application Type</label>
+                <label className="block text-xs text-slate-400 mb-1 font-medium">
+                  Application Type
+                </label>
                 <input
                   type="text"
                   readOnly
@@ -791,19 +868,22 @@ export default function InspectionChecklistForm({
               </div>
 
               <div>
-                <label className="block text-xs text-slate-400 mb-1 font-medium">Inspection Dates</label>
+                <label className="block text-xs text-slate-400 mb-1 font-medium">
+                  Inspection Dates
+                </label>
                 <input
                   type="text"
                   disabled={isReadOnly}
                   placeholder="e.g. Oct 12 - Oct 14, 2026"
                   value={formData.inspection_dates}
-                  onChange={e => setFormData(prev => ({ ...prev, inspection_dates: e.target.value }))}
+                  onChange={(e) =>
+                    setFormData((prev) => ({ ...prev, inspection_dates: e.target.value }))
+                  }
                   className="w-full bg-slate-900 border border-slate-700 rounded-md px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500 disabled:opacity-50"
                 />
               </div>
             </div>
 
-            {/* Geolocation Section */}
             <div className="pt-2 border-t border-slate-700/50">
               <div className="flex items-center justify-between mb-2">
                 <label className="text-xs font-semibold text-slate-300">
@@ -833,7 +913,12 @@ export default function InspectionChecklistForm({
                     step="any"
                     disabled={isReadOnly}
                     value={formData.latitude ?? ""}
-                    onChange={e => setFormData(prev => ({ ...prev, latitude: e.target.value ? parseFloat(e.target.value) : null }))}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        latitude: e.target.value ? parseFloat(e.target.value) : null,
+                      }))
+                    }
                     placeholder="e.g. 8.950700"
                     className="w-full bg-slate-900 border border-slate-700 rounded-md px-3 py-1.5 text-xs text-slate-200 font-mono focus:outline-none focus:border-blue-500 disabled:opacity-50"
                   />
@@ -845,7 +930,12 @@ export default function InspectionChecklistForm({
                     step="any"
                     disabled={isReadOnly}
                     value={formData.longitude ?? ""}
-                    onChange={e => setFormData(prev => ({ ...prev, longitude: e.target.value ? parseFloat(e.target.value) : null }))}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        longitude: e.target.value ? parseFloat(e.target.value) : null,
+                      }))
+                    }
                     placeholder="e.g. 7.076800"
                     className="w-full bg-slate-900 border border-slate-700 rounded-md px-3 py-1.5 text-xs text-slate-200 font-mono focus:outline-none focus:border-blue-500 disabled:opacity-50"
                   />
@@ -853,7 +943,6 @@ export default function InspectionChecklistForm({
               </div>
             </div>
 
-            {/* Lead Inspector */}
             <div className="pt-2 border-t border-slate-700/50">
               <label className="block text-xs text-slate-400 mb-1 font-medium">
                 Lead Inspector
@@ -862,12 +951,13 @@ export default function InspectionChecklistForm({
                 type="text"
                 disabled={isReadOnly}
                 value={formData.lead_inspector}
-                onChange={e => setFormData(prev => ({ ...prev, lead_inspector: e.target.value }))}
+                onChange={(e) =>
+                  setFormData((prev) => ({ ...prev, lead_inspector: e.target.value }))
+                }
                 className="w-full bg-slate-900 border border-slate-700 rounded-md px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500 disabled:opacity-50"
               />
             </div>
 
-            {/* Co-Inspectors Dynamic Section */}
             <div className="space-y-2 pt-2 border-t border-slate-700/50">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-semibold text-slate-300">
@@ -876,7 +966,7 @@ export default function InspectionChecklistForm({
                 {!isReadOnly && (
                   <button
                     type="button"
-                    onClick={() => addInspectorField('co_inspectors')}
+                    onClick={() => addInspectorField("co_inspectors")}
                     className="text-[11px] bg-slate-800 hover:bg-slate-700 border border-slate-600 text-blue-400 px-2 py-0.5 rounded transition"
                   >
                     + Add Co-Inspector
@@ -895,13 +985,15 @@ export default function InspectionChecklistForm({
                         disabled={isReadOnly}
                         placeholder={`Co-Inspector #${index + 1} Name`}
                         value={inspector}
-                        onChange={e => handleInspectorChange('co_inspectors', index, e.target.value)}
+                        onChange={(e) =>
+                          handleInspectorChange("co_inspectors", index, e.target.value)
+                        }
                         className="w-full bg-slate-900 border border-slate-700 rounded-md px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500 disabled:opacity-50"
                       />
                       {!isReadOnly && (
                         <button
                           type="button"
-                          onClick={() => removeInspectorField('co_inspectors', index)}
+                          onClick={() => removeInspectorField("co_inspectors", index)}
                           className="text-rose-400 hover:text-rose-300 text-xs px-2 py-1 font-bold"
                         >
                           ✕
@@ -913,7 +1005,6 @@ export default function InspectionChecklistForm({
               )}
             </div>
 
-            {/* Trainees Dynamic Section */}
             <div className="space-y-2 pt-2 border-t border-slate-700/50">
               <div className="flex items-center justify-between">
                 <label className="text-xs font-semibold text-slate-300">
@@ -922,7 +1013,7 @@ export default function InspectionChecklistForm({
                 {!isReadOnly && (
                   <button
                     type="button"
-                    onClick={() => addInspectorField('trainees')}
+                    onClick={() => addInspectorField("trainees")}
                     className="text-[11px] bg-slate-800 hover:bg-slate-700 border border-slate-600 text-blue-400 px-2 py-0.5 rounded transition"
                   >
                     + Add Trainee
@@ -941,13 +1032,13 @@ export default function InspectionChecklistForm({
                         disabled={isReadOnly}
                         placeholder={`Trainee #${index + 1} Name`}
                         value={trainee}
-                        onChange={e => handleInspectorChange('trainees', index, e.target.value)}
+                        onChange={(e) => handleInspectorChange("trainees", index, e.target.value)}
                         className="w-full bg-slate-900 border border-slate-700 rounded-md px-3 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500 disabled:opacity-50"
                       />
                       {!isReadOnly && (
                         <button
                           type="button"
-                          onClick={() => removeInspectorField('trainees', index)}
+                          onClick={() => removeInspectorField("trainees", index)}
                           className="text-rose-400 hover:text-rose-300 text-xs px-2 py-1 font-bold"
                         >
                           ✕
@@ -966,9 +1057,20 @@ export default function InspectionChecklistForm({
             </h3>
 
             <div>
-              <label className="block text-xs text-slate-400 mb-2 font-medium">Activities Evaluated</label>
+              <label className="block text-xs text-slate-400 mb-2 font-medium">
+                Activities Evaluated
+              </label>
               <div className="flex flex-wrap gap-2">
-                {["Active Ingredient", "Finished Product", "Intermediate or bulk", "Packaging", "Importing", "Laboratory Testing", "Batch Control", "Batch release"].map(act => {
+                {[
+                  "Active Ingredient",
+                  "Finished Product",
+                  "Intermediate or bulk",
+                  "Packaging",
+                  "Importing",
+                  "Laboratory Testing",
+                  "Batch Control",
+                  "Batch release",
+                ].map((act) => {
                   const active = formData.activities_carried_out.includes(act);
                   return (
                     <label
@@ -994,12 +1096,16 @@ export default function InspectionChecklistForm({
             </div>
 
             <div>
-              <label className="block text-xs text-slate-400 mb-1 font-medium">Vicinity & Surrounding Environment Assessment</label>
+              <label className="block text-xs text-slate-400 mb-1 font-medium">
+                Vicinity & Surrounding Environment Assessment
+              </label>
               <textarea
                 rows={2}
                 disabled={isReadOnly}
                 value={formData.vicinity_assessment}
-                onChange={e => setFormData(prev => ({ ...prev, vicinity_assessment: e.target.value }))}
+                onChange={(e) =>
+                  setFormData((prev) => ({ ...prev, vicinity_assessment: e.target.value }))
+                }
                 placeholder="Details regarding adjacent facilities, potential environmental risks..."
                 className="w-full bg-slate-900 border border-slate-700 rounded-md px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500 disabled:opacity-50"
               />
@@ -1008,10 +1114,8 @@ export default function InspectionChecklistForm({
         </div>
       )}
 
-      {/* Tab 2: Attendance (Personnel Met During Inspection + Scanned Evidence) */}
       {activeTab === 2 && (
         <div className="space-y-6 animate-fadeIn">
-          {/* Scanned Signed Attendance Sheet Evidence Uploader */}
           <div className="bg-slate-950/90 p-4 rounded-lg border border-emerald-500/30 space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
@@ -1019,7 +1123,9 @@ export default function InspectionChecklistForm({
                   <span>📎</span> Physical Signed Attendance Sheet (Scanned Evidence)
                 </h3>
                 <p className="text-[11px] text-slate-400 mt-0.5">
-                  Scan or capture a photo/PDF of the physically signed facility attendance sheet as documentary proof (stored in <span className="font-mono text-slate-300">04_Correspondence</span>).
+                  Scan or capture a photo/PDF of the physically signed facility attendance sheet as
+                  documentary proof (stored in{" "}
+                  <span className="font-mono text-slate-300">04_Correspondence</span>).
                 </p>
               </div>
 
@@ -1047,7 +1153,11 @@ export default function InspectionChecklistForm({
                     ) : (
                       <>
                         <span>📷</span>
-                        <span>{formData.attendance_sheet_url ? "Replace Scanned Sheet" : "Scan / Upload Attendance Sheet"}</span>
+                        <span>
+                          {formData.attendance_sheet_url
+                            ? "Replace Scanned Sheet"
+                            : "Scan / Upload Attendance Sheet"}
+                        </span>
                       </>
                     )}
                   </button>
@@ -1155,7 +1265,9 @@ export default function InspectionChecklistForm({
 
               {newPersonDesignation === "Other (Specify)" && (
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">Specify Custom Designation</label>
+                  <label className="block text-[11px] text-slate-400 mb-1">
+                    Specify Custom Designation
+                  </label>
                   <input
                     type="text"
                     value={newPersonCustomDesignation}
@@ -1168,7 +1280,9 @@ export default function InspectionChecklistForm({
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">Years of Experience</label>
+                  <label className="block text-[11px] text-slate-400 mb-1">
+                    Years of Experience
+                  </label>
                   <input
                     type="text"
                     value={newPersonExp}
@@ -1214,7 +1328,6 @@ export default function InspectionChecklistForm({
             </div>
           )}
 
-          {/* Recorded Attendance Register Table */}
           <div className="bg-slate-800/40 border border-slate-700/60 p-4 rounded-lg space-y-3">
             <div className="flex items-center justify-between">
               <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
@@ -1227,7 +1340,8 @@ export default function InspectionChecklistForm({
 
             {formData.personnel_met.length === 0 ? (
               <p className="text-xs text-slate-500 italic py-3">
-                No facility personnel logged yet. Add staff met during the opening meeting, plant tour, or interviews above.
+                No facility personnel logged yet. Add staff met during the opening meeting, plant
+                tour, or interviews above.
               </p>
             ) : (
               <div className="overflow-x-auto border border-slate-700 rounded-lg">
@@ -1257,7 +1371,9 @@ export default function InspectionChecklistForm({
                               type="text"
                               disabled={isReadOnly}
                               value={person.name}
-                              onChange={(e) => updatePersonnelMetField(person.id, "name", e.target.value)}
+                              onChange={(e) =>
+                                updatePersonnelMetField(person.id, "name", e.target.value)
+                              }
                               className="w-full bg-slate-950 border border-slate-700/80 rounded px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-blue-500 disabled:opacity-60"
                             />
                           </td>
@@ -1287,7 +1403,9 @@ export default function InspectionChecklistForm({
                                 disabled={isReadOnly}
                                 value={person.designation}
                                 placeholder="Specify role..."
-                                onChange={(e) => updatePersonnelMetField(person.id, "designation", e.target.value)}
+                                onChange={(e) =>
+                                  updatePersonnelMetField(person.id, "designation", e.target.value)
+                                }
                                 className="mt-1 w-full bg-slate-950 border border-slate-700/80 rounded px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-blue-500 disabled:opacity-60"
                               />
                             )}
@@ -1297,7 +1415,13 @@ export default function InspectionChecklistForm({
                               type="text"
                               disabled={isReadOnly}
                               value={person.qualification_year_institution}
-                              onChange={(e) => updatePersonnelMetField(person.id, "qualification_year_institution", e.target.value)}
+                              onChange={(e) =>
+                                updatePersonnelMetField(
+                                  person.id,
+                                  "qualification_year_institution",
+                                  e.target.value
+                                )
+                              }
                               className="w-full bg-slate-950 border border-slate-700/80 rounded px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-blue-500 disabled:opacity-60"
                             />
                           </td>
@@ -1306,7 +1430,13 @@ export default function InspectionChecklistForm({
                               type="text"
                               disabled={isReadOnly}
                               value={person.years_of_experience}
-                              onChange={(e) => updatePersonnelMetField(person.id, "years_of_experience", e.target.value)}
+                              onChange={(e) =>
+                                updatePersonnelMetField(
+                                  person.id,
+                                  "years_of_experience",
+                                  e.target.value
+                                )
+                              }
                               className="w-full bg-slate-950 border border-slate-700/80 rounded px-2 py-1 text-xs text-slate-200 focus:outline-none focus:border-blue-500 disabled:opacity-60"
                             />
                           </td>
@@ -1315,7 +1445,9 @@ export default function InspectionChecklistForm({
                               type="tel"
                               disabled={isReadOnly}
                               value={person.contact_phone}
-                              onChange={(e) => updatePersonnelMetField(person.id, "contact_phone", e.target.value)}
+                              onChange={(e) =>
+                                updatePersonnelMetField(person.id, "contact_phone", e.target.value)
+                              }
                               className="w-full bg-slate-950 border border-slate-700/80 rounded px-2 py-1 text-xs text-slate-200 font-mono focus:outline-none focus:border-blue-500 disabled:opacity-60"
                             />
                           </td>
@@ -1324,7 +1456,9 @@ export default function InspectionChecklistForm({
                               type="email"
                               disabled={isReadOnly}
                               value={person.contact_email}
-                              onChange={(e) => updatePersonnelMetField(person.id, "contact_email", e.target.value)}
+                              onChange={(e) =>
+                                updatePersonnelMetField(person.id, "contact_email", e.target.value)
+                              }
                               className="w-full bg-slate-950 border border-slate-700/80 rounded px-2 py-1 text-xs text-slate-200 font-mono focus:outline-none focus:border-blue-500 disabled:opacity-60"
                             />
                           </td>
@@ -1351,11 +1485,13 @@ export default function InspectionChecklistForm({
         </div>
       )}
 
-      {/* Tab 3: The 6 Quality Systems */}
       {activeTab === 3 && (
         <div className="space-y-4 animate-fadeIn">
-          {qualitySystemsConfigs.map(sys => (
-            <div key={sys.key} className="bg-slate-800/40 border border-slate-700/60 p-4 rounded-lg space-y-3">
+          {qualitySystemsConfigs.map((sys) => (
+            <div
+              key={sys.key}
+              className="bg-slate-800/40 border border-slate-700/60 p-4 rounded-lg space-y-3"
+            >
               <div className="flex items-center justify-between">
                 <h4 className="text-xs font-semibold text-slate-200">{sys.label}</h4>
                 <div className="flex items-center gap-2">
@@ -1366,7 +1502,12 @@ export default function InspectionChecklistForm({
                     max={100}
                     disabled={isReadOnly}
                     value={formData[sys.scoreKey] as number}
-                    onChange={e => setFormData(prev => ({ ...prev, [sys.scoreKey]: Number(e.target.value) }))}
+                    onChange={(e) =>
+                      setFormData((prev) => ({
+                        ...prev,
+                        [sys.scoreKey]: Number(e.target.value),
+                      }))
+                    }
                     className="w-16 bg-slate-900 border border-slate-700 rounded px-2 py-1 text-xs text-right text-blue-400 font-bold focus:outline-none focus:border-blue-500 disabled:opacity-50"
                   />
                   <span className="text-xs text-slate-500">%</span>
@@ -1377,7 +1518,9 @@ export default function InspectionChecklistForm({
                 disabled={isReadOnly}
                 placeholder={sys.placeholder}
                 value={formData[sys.notesKey] as string}
-                onChange={e => setFormData(prev => ({ ...prev, [sys.notesKey]: e.target.value }))}
+                onChange={(e) =>
+                  setFormData((prev) => ({ ...prev, [sys.notesKey]: e.target.value }))
+                }
                 className="w-full bg-slate-900 border border-slate-700 rounded-md px-3 py-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500 disabled:opacity-50"
               />
             </div>
@@ -1385,7 +1528,6 @@ export default function InspectionChecklistForm({
         </div>
       )}
 
-      {/* Tab 4: Synthesis, Observations & Submit */}
       {activeTab === 4 && (
         <div className="space-y-6 animate-fadeIn">
           {!isReadOnly && (
@@ -1396,7 +1538,9 @@ export default function InspectionChecklistForm({
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">Quality System Domain</label>
+                  <label className="block text-[11px] text-slate-400 mb-1">
+                    Quality System Domain
+                  </label>
                   <select
                     value={newObsSystem}
                     onChange={(e) => setNewObsSystem(e.target.value)}
@@ -1405,7 +1549,9 @@ export default function InspectionChecklistForm({
                     <option value="General Quality System">General Quality System</option>
                     <option value="Premises & Equipment">Premises & Equipment</option>
                     <option value="Personnel & Training">Personnel & Training</option>
-                    <option value="Pharmaceutical Quality System (PQS)">Pharmaceutical Quality System (PQS)</option>
+                    <option value="Pharmaceutical Quality System (PQS)">
+                      Pharmaceutical Quality System (PQS)
+                    </option>
                     <option value="Material Management">Material Management</option>
                     <option value="Laboratory Controls">Laboratory Controls</option>
                   </select>
@@ -1425,7 +1571,9 @@ export default function InspectionChecklistForm({
                 </div>
 
                 <div>
-                  <label className="block text-[11px] text-slate-400 mb-1">Root Cause Category</label>
+                  <label className="block text-[11px] text-slate-400 mb-1">
+                    Root Cause Category
+                  </label>
                   <select
                     value={newObsRootCause}
                     onChange={(e) => setNewObsRootCause(e.target.value)}
@@ -1443,7 +1591,9 @@ export default function InspectionChecklistForm({
               </div>
 
               <div>
-                <label className="block text-[11px] text-slate-400 mb-1">Deficit Description</label>
+                <label className="block text-[11px] text-slate-400 mb-1">
+                  Deficit Description
+                </label>
                 <textarea
                   rows={2}
                   value={newObsText}
@@ -1465,35 +1615,47 @@ export default function InspectionChecklistForm({
             </div>
           )}
 
-          {/* Logged Observations List */}
           <div className="bg-slate-800/40 border border-slate-700/60 p-4 rounded-lg space-y-3">
             <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
               Recorded Audit Findings ({formData.observations.length})
             </h3>
 
             {formData.observations.length === 0 ? (
-              <p className="text-xs text-slate-500 italic py-2">No findings or observations logged.</p>
+              <p className="text-xs text-slate-500 italic py-2">
+                No findings or observations logged.
+              </p>
             ) : (
               <div className="space-y-2">
                 {formData.observations.map((obs: any) => {
                   const sev = String(obs.severity || "OTHER").toLowerCase();
-                  const sys = obs.quality_system || obs.qualitySystem || obs.system_category || "General Quality System";
+                  const sys =
+                    obs.quality_system ||
+                    obs.qualitySystem ||
+                    obs.system_category ||
+                    "General Quality System";
                   const rootCat = obs.root_cause_category || obs.rootCauseCategory;
                   const picsRef = obs.pics_reference || obs.picsReference;
-                  const gmp2021Ref = obs.nafdac_gmp_2021_reference || obs.nafdacGmp2021Reference;
-                  const cgmp2021Ref = obs.nafdac_cgmp_reg_2021_reference || obs.nafdacCgmpReg2021Reference;
+                  const gmp2021Ref =
+                    obs.nafdac_gmp_2021_reference || obs.nafdacGmp2021Reference;
+                  const cgmp2021Ref =
+                    obs.nafdac_cgmp_reg_2021_reference || obs.nafdacCgmpReg2021Reference;
 
                   return (
-                    <div key={obs.id} className="bg-slate-900 border border-slate-800 p-3 rounded-md flex justify-between items-start gap-3">
+                    <div
+                      key={obs.id}
+                      className="bg-slate-900 border border-slate-800 p-3 rounded-md flex justify-between items-start gap-3"
+                    >
                       <div className="space-y-1.5">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded border ${
-                            sev === "critical"
-                              ? "bg-rose-950/60 border-rose-500/40 text-rose-400"
-                              : sev === "major"
-                              ? "bg-amber-950/60 border-amber-500/40 text-amber-400"
-                              : "bg-slate-800 border-slate-700 text-slate-300"
-                          }`}>
+                          <span
+                            className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded border ${
+                              sev === "critical"
+                                ? "bg-rose-950/60 border-rose-500/40 text-rose-400"
+                                : sev === "major"
+                                ? "bg-amber-950/60 border-amber-500/40 text-amber-400"
+                                : "bg-slate-800 border-slate-700 text-slate-300"
+                            }`}
+                          >
                             {sev}
                           </span>
                           <span className="text-[11px] font-mono text-slate-400">{sys}</span>
@@ -1506,9 +1668,23 @@ export default function InspectionChecklistForm({
                         <p className="text-xs text-slate-200">{obs.text || obs.observation_text}</p>
                         {(picsRef || gmp2021Ref || cgmp2021Ref) && (
                           <div className="text-[10px] font-mono text-slate-400 space-y-0.5 pt-1 border-t border-slate-800">
-                            {picsRef && <p><span className="text-emerald-400">PIC/S:</span> {picsRef}</p>}
-                            {gmp2021Ref && <p><span className="text-amber-400">NAFDAC GMP 2021:</span> {gmp2021Ref}</p>}
-                            {cgmp2021Ref && <p><span className="text-sky-400">NAFDAC cGMP Reg 2021:</span> {cgmp2021Ref}</p>}
+                            {picsRef && (
+                              <p>
+                                <span className="text-emerald-400">PIC/S:</span> {picsRef}
+                              </p>
+                            )}
+                            {gmp2021Ref && (
+                              <p>
+                                <span className="text-amber-400">NAFDAC GMP 2021:</span>{" "}
+                                {gmp2021Ref}
+                              </p>
+                            )}
+                            {cgmp2021Ref && (
+                              <p>
+                                <span className="text-sky-400">NAFDAC cGMP Reg 2021:</span>{" "}
+                                {cgmp2021Ref}
+                              </p>
+                            )}
                           </div>
                         )}
                       </div>
@@ -1529,7 +1705,6 @@ export default function InspectionChecklistForm({
             )}
           </div>
 
-          {/* FINAL ADJUDICATION DROPDOWN */}
           <div className="bg-slate-800/40 border border-slate-700/60 p-4 rounded-lg space-y-2">
             <label className="block font-bold text-xs text-slate-200 uppercase tracking-wider">
               Final Recommendation / Adjudication
@@ -1537,19 +1712,26 @@ export default function InspectionChecklistForm({
             <select
               disabled={isReadOnly}
               value={formData.final_recommendation || "PENDING"}
-              onChange={e => setFormData((prev: any) => ({ ...prev, final_recommendation: e.target.value }))}
+              onChange={(e) =>
+                setFormData((prev: any) => ({ ...prev, final_recommendation: e.target.value }))
+              }
               className="w-full bg-slate-900 border border-slate-700 rounded-md p-2.5 text-xs text-slate-200 font-semibold focus:outline-none focus:border-blue-500 disabled:opacity-50"
             >
-              <option value="PENDING">Select / Awaiting Divisional Deputy Director Evaluation</option>
-              <option value="APPROVED">Recommended for Approval / Issuance of Marketing Authorization</option>
-              <option value="CAPA_PENDING">Compliance pending CAPA verification (Follow-up required)</option>
+              <option value="PENDING">
+                Select / Awaiting Divisional Deputy Director Evaluation
+              </option>
+              <option value="APPROVED">
+                Recommended for Approval / Issuance of Marketing Authorization
+              </option>
+              <option value="CAPA_PENDING">
+                Compliance pending CAPA verification (Follow-up required)
+              </option>
               <option value="REJECTED">Recommended for Rejection / Hold</option>
             </select>
           </div>
         </div>
       )}
 
-      {/* Global Form Actions */}
       {!isReadOnly && (
         <div className="flex flex-wrap items-center justify-between gap-3 pt-4 border-t border-slate-700">
           <button

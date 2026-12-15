@@ -25,6 +25,7 @@ const BASE_CHECKLIST_TEMPLATE = {
   lead_inspector: "",
   co_inspectors: [] as string[],
   trainees: [] as string[],
+  signed_inspectors: [] as string[],
   historical_baseline: {
     prev_date_type: "",
     prev_team: "",
@@ -103,9 +104,12 @@ const formatDeskTitle = (title?: string) => {
 };
 
 const parseInitialList = (val: any): string[] => {
-  if (Array.isArray(val)) return val.map(v => String(v).trim()).filter(Boolean);
+  if (Array.isArray(val)) return val.map((v) => String(v).trim()).filter(Boolean);
   if (typeof val === "string" && val.trim()) {
-    return val.split(",").map(s => s.trim()).filter(Boolean);
+    return val
+      .split(",")
+      .map((s) => s.trim())
+      .filter(Boolean);
   }
   return [];
 };
@@ -137,6 +141,15 @@ const mergeSnapshotPreservingHtml = (prevSnap: any, incomingSnap: any, canonical
 
   if (canonicalAppType || baseInc.application_type || basePrev.application_type) {
     merged.application_type = canonicalAppType || baseInc.application_type || basePrev.application_type;
+  }
+
+  // Explicitly preserve signed_inspectors unless incoming provides an array
+  if (Array.isArray(baseInc.signed_inspectors)) {
+    merged.signed_inspectors = baseInc.signed_inspectors;
+  } else if (Array.isArray(basePrev.signed_inspectors)) {
+    merged.signed_inspectors = basePrev.signed_inspectors;
+  } else {
+    merged.signed_inspectors = [];
   }
 
   for (const [htmlKey, textKey] of Object.entries(HTML_PAIRED_TEXT_KEYS)) {
@@ -204,8 +217,12 @@ export default function GMPReportWorkspace({
     "PDF" | "RTF" | "CERTIFICATE" | "CAPA_LETTER" | "STRUCTURED"
   >("STRUCTURED");
 
-  const [pdfStorageUrl, setPdfStorageUrl] = useState<string | null>(initialChecklistSnapshot?.pdfStorageUrl || null);
-  const [pdfCertificateUrl, setPdfCertificateUrl] = useState<string | null>(initialChecklistSnapshot?.pdfCertificateUrl || null);
+  const [pdfStorageUrl, setPdfStorageUrl] = useState<string | null>(
+    initialChecklistSnapshot?.pdfStorageUrl || null
+  );
+  const [pdfCertificateUrl, setPdfCertificateUrl] = useState<string | null>(
+    initialChecklistSnapshot?.pdfCertificateUrl || null
+  );
   const [isRenderingPdf, setIsRenderingPdf] = useState(false);
 
   const [stepEntryTime, setStepEntryTime] = useState<number>(Date.now());
@@ -221,7 +238,12 @@ export default function GMPReportWorkspace({
     const base = initialChecklistSnapshot || BASE_CHECKLIST_TEMPLATE;
     const resolvedLead = base.lead_inspector || leadInspectorName || "";
     const resolvedCo = parseInitialList(base.co_inspectors || coInspectors);
-    const resolvedTrainees = parseInitialList(base.trainees || base.trainee_inspectors || traineeInspectors);
+    const resolvedTrainees = parseInitialList(
+      base.trainees || base.trainee_inspectors || traineeInspectors
+    );
+    const resolvedSigned = Array.isArray(base.signed_inspectors)
+      ? base.signed_inspectors.map((s: any) => String(s).trim().toLowerCase()).filter(Boolean)
+      : [];
 
     return {
       ...BASE_CHECKLIST_TEMPLATE,
@@ -230,6 +252,7 @@ export default function GMPReportWorkspace({
       lead_inspector: resolvedLead,
       co_inspectors: resolvedCo,
       trainees: resolvedTrainees,
+      signed_inspectors: resolvedSigned,
     };
   });
 
@@ -239,9 +262,7 @@ export default function GMPReportWorkspace({
   }, [checklistSnapshot]);
 
   const resolvedApplicationType =
-    applicationType ||
-    checklistSnapshot?.application_type ||
-    "";
+    applicationType || checklistSnapshot?.application_type || "";
 
   const handleSnapshotUpdate = useCallback(
     (incoming: any) => {
@@ -296,7 +317,9 @@ export default function GMPReportWorkspace({
       if (!applicationId) return;
       setIsLoadingStaff(true);
       try {
-        const res = await fetch(`/api/LocalInspectionReports/VettingInspectors?application_id=${applicationId}`);
+        const res = await fetch(
+          `/api/LocalInspectionReports/VettingInspectors?application_id=${applicationId}`
+        );
         if (!res.ok) throw new Error("Failed to load staff directory");
 
         const data = await res.json();
@@ -381,14 +404,14 @@ export default function GMPReportWorkspace({
 
     setIsSavingDraft(true);
     try {
-      const currentReportHtml =
-        reportHtml ||
-        mergedPayload?.compiledReportHtml ||
-        "";
+      const currentReportHtml = reportHtml || mergedPayload?.compiledReportHtml || "";
 
       const snapshotToPersist = {
         ...mergedPayload,
         application_type: resolvedApplicationType || mergedPayload.application_type || "",
+        signed_inspectors: Array.isArray(mergedPayload.signed_inspectors)
+          ? mergedPayload.signed_inspectors
+          : [],
         compiledReportHtml: currentReportHtml,
       };
 
@@ -415,6 +438,7 @@ export default function GMPReportWorkspace({
         const persistedSnapshot =
           outcome?.data?.details?.checklistSnapshot ||
           outcome?.data?.details?.savedChecklistSnapshot ||
+          outcome?.data?.data?.details?.checklistSnapshot ||
           snapshotToPersist;
 
         const finalSnapshot = mergeSnapshotPreservingHtml(
@@ -446,70 +470,76 @@ export default function GMPReportWorkspace({
     const structuredContainer = document.querySelector(".max-w-4xl.mx-auto");
     const editorContainer = document.querySelector(".ProseMirror");
 
-    let toggled = false;
+    let matchedCardName: string | null = null;
 
     if (structuredContainer) {
       const signatureCards = structuredContainer.querySelectorAll("[data-card-name]");
       for (const card of Array.from(signatureCards)) {
-        const cardName = card.getAttribute("data-card-name") || "";
-        if (cardName.includes(currentUserName) || currentUserName.includes(cardName)) {
-          const sigBox = card.querySelector(".signature-display-box") as HTMLElement;
-          const placeholder = card.querySelector(".unsigned-placeholder") as HTMLElement;
-
-          if (sigBox && placeholder) {
-            const isSigned = sigBox.getAttribute("data-signed") === "true";
-
-            sigBox.style.display = isSigned ? "none" : "block";
-            sigBox.setAttribute("data-signed", isSigned ? "false" : "true");
-            placeholder.style.display = isSigned ? "block" : "none";
-
-            toggled = true;
-            break;
-          }
+        const cardName = (card.getAttribute("data-card-name") || "").trim().toLowerCase();
+        if (
+          cardName &&
+          (cardName.includes(currentUserName) || currentUserName.includes(cardName))
+        ) {
+          matchedCardName = cardName;
+          break;
         }
       }
     }
 
-    if (!toggled && editorContainer) {
+    if (!matchedCardName && editorContainer) {
       const cells = editorContainer.querySelectorAll("td");
       for (const td of Array.from(cells)) {
-        const cardName = td.getAttribute("data-card-name") || "";
-        if (cardName.includes(currentUserName) || currentUserName.includes(cardName)) {
-          const img = td.querySelector("img");
-          if (img) {
-            const isSigned = img.getAttribute("data-signed") === "true";
-
-            img.style.visibility = isSigned ? "hidden" : "visible";
-            img.style.display = isSigned ? "none" : "block";
-            img.setAttribute("data-signed", isSigned ? "false" : "true");
-
-            toggled = true;
-            break;
-          }
+        const cardName = (td.getAttribute("data-card-name") || "").trim().toLowerCase();
+        if (
+          cardName &&
+          (cardName.includes(currentUserName) || currentUserName.includes(cardName))
+        ) {
+          matchedCardName = cardName;
+          break;
         }
       }
     }
 
-    if (toggled) {
-      const currentSnap = latestSnapshotRef.current;
-      if (editorContainer) {
-        const freshHtml = editorContainer.innerHTML;
-        setReportHtml(freshHtml);
-        const updatedSnapshot = mergeSnapshotPreservingHtml(
-          currentSnap,
-          { compiledReportHtml: freshHtml },
-          resolvedApplicationType
-        );
-        latestSnapshotRef.current = updatedSnapshot;
-        setChecklistSnapshot(updatedSnapshot);
-        handleSaveDraft(updatedSnapshot, true);
-      }
-      alert(`Signature successfully toggled for ${expectedUserRaw}!`);
-    } else {
+    if (!matchedCardName) {
       alert(
         `Could not locate a signature block matching user "${expectedUserRaw}". Ensure your name matches the Lead, Co-Inspector, or Trainee field in Step 1.`
       );
+      return;
     }
+
+    const currentSnap = latestSnapshotRef.current || {};
+    const existingSigned: string[] = Array.isArray(currentSnap.signed_inspectors)
+      ? currentSnap.signed_inspectors.map((s: any) => String(s).trim().toLowerCase()).filter(Boolean)
+      : [];
+
+    const alreadySigned = existingSigned.includes(matchedCardName);
+    const nextSignedInspectors = alreadySigned
+      ? existingSigned.filter((name) => name !== matchedCardName)
+      : [...existingSigned, matchedCardName];
+
+    const freshHtml = editorContainer ? editorContainer.innerHTML : reportHtml || "";
+    if (editorContainer) {
+      setReportHtml(freshHtml);
+    }
+
+    const updatedSnapshot = mergeSnapshotPreservingHtml(
+      currentSnap,
+      {
+        signed_inspectors: nextSignedInspectors,
+        ...(freshHtml ? { compiledReportHtml: freshHtml } : {}),
+      },
+      resolvedApplicationType
+    );
+
+    latestSnapshotRef.current = updatedSnapshot;
+    setChecklistSnapshot(updatedSnapshot);
+    handleSaveDraft(updatedSnapshot, true);
+
+    alert(
+      alreadySigned
+        ? `Signature removed for ${expectedUserRaw}.`
+        : `Signature applied for ${expectedUserRaw}!`
+    );
   };
 
   const handleAICorrelationCompile = async (completedFormPayload: any) => {
@@ -611,7 +641,9 @@ export default function GMPReportWorkspace({
 
       if (!pdfRes.ok) {
         const errorData = await pdfRes.json().catch(() => ({}));
-        throw new Error(errorData.error || "Failed to render official PDF binary from current report HTML.");
+        throw new Error(
+          errorData.error || "Failed to render official PDF binary from current report HTML."
+        );
       }
 
       const pdfBlob = await pdfRes.blob();
@@ -660,7 +692,9 @@ export default function GMPReportWorkspace({
     targetStepOverride?: keyof typeof inspectionReportWorkflow.steps
   ) => {
     if (direction === "FORWARD" && !canDispatchForward) {
-      alert("Unauthorized Operation: Forward transitions require appropriate leadership or assigned role authority.");
+      alert(
+        "Unauthorized Operation: Forward transitions require appropriate leadership or assigned role authority."
+      );
       return;
     }
 
@@ -683,7 +717,9 @@ export default function GMPReportWorkspace({
         }
 
         if (!finalReportPdfUrl) {
-          throw new Error("Primary Inspection Report PDF is missing or could not be committed to storage.");
+          throw new Error(
+            "Primary Inspection Report PDF is missing or could not be committed to storage."
+          );
         }
 
         const transitionRes = await fetch("/api/LocalInspectionReports", {
@@ -729,8 +765,7 @@ export default function GMPReportWorkspace({
           : undefined;
 
       const assignedTeam =
-        activeSnapshot?.inspectionWorkflowMeta?.assignedTeam ||
-        activeSnapshot?.assignedTeam;
+        activeSnapshot?.inspectionWorkflowMeta?.assignedTeam || activeSnapshot?.assignedTeam;
 
       const teamLeaderId = assignedTeam?.teamLeaderId;
 
@@ -753,7 +788,8 @@ export default function GMPReportWorkspace({
       if (res.success && "arrivedAt" in res && res.arrivedAt) {
         const nextStepKey = res.arrivedAt as keyof typeof inspectionReportWorkflow.steps;
 
-        let targetStepTitle = inspectionReportWorkflow.steps[nextStepKey]?.title || "Archived Desk";
+        let targetStepTitle =
+          inspectionReportWorkflow.steps[nextStepKey]?.title || "Archived Desk";
         if (currentStep === "DIRECTOR_FINAL_SIGN_OFF" && direction === "FORWARD") {
           targetStepTitle =
             activeSnapshot?.final_recommendation === "CAPA_PENDING"
@@ -785,7 +821,8 @@ export default function GMPReportWorkspace({
           router.push("/LocalInspectionReports/Inspectors/Inbox");
         }
       } else {
-        const errorMsg = "error" in res && res.error ? String(res.error) : "Unknown routing sequence breakdown";
+        const errorMsg =
+          "error" in res && res.error ? String(res.error) : "Unknown routing sequence breakdown";
         alert(`Routing Matrix Error: ${errorMsg}`);
       }
     } catch (err: any) {
@@ -819,13 +856,18 @@ export default function GMPReportWorkspace({
             </div>
 
             <div className="bg-slate-800 p-4 rounded-xl border border-slate-700 max-w-sm w-full">
-              <p className="text-[11px] text-slate-400 font-bold uppercase tracking-wider">Current Custody Desk</p>
+              <p className="text-[11px] text-slate-400 font-bold uppercase tracking-wider">
+                Current Custody Desk
+              </p>
               <p className="text-sm font-bold text-emerald-400 mt-0.5 font-sans">
                 {formatDeskTitle(activeStepWorkflowConfig?.title)}
               </p>
               <div className="text-[11px] text-slate-300 mt-1 space-y-0.5">
                 <p>
-                  Division: <span className="font-bold text-white">{activeStepWorkflowConfig?.division || "VMD"}</span>
+                  Division:{" "}
+                  <span className="font-bold text-white">
+                    {activeStepWorkflowConfig?.division || "VMD"}
+                  </span>
                 </p>
                 <p>
                   Authorized Actor:{" "}
@@ -835,7 +877,9 @@ export default function GMPReportWorkspace({
                 </p>
                 <p>
                   Role Parameter:{" "}
-                  <span className="font-bold text-sky-400 font-mono text-[10px]">{activeUserRole}</span>
+                  <span className="font-bold text-sky-400 font-mono text-[10px]">
+                    {activeUserRole}
+                  </span>
                 </p>
               </div>
             </div>
@@ -916,7 +960,8 @@ export default function GMPReportWorkspace({
                       <span>✉️</span> CAPA Letter Preview
                       <span
                         className={`px-1.5 py-0.5 rounded text-[10px] font-mono ${
-                          currentRecommendation === "CAPA_PENDING" || currentRecommendation === "PENDING"
+                          currentRecommendation === "CAPA_PENDING" ||
+                          currentRecommendation === "PENDING"
                             ? "bg-amber-100 text-amber-800"
                             : "bg-emerald-100 text-emerald-800"
                         }`}
@@ -927,22 +972,27 @@ export default function GMPReportWorkspace({
                   </div>
 
                   <div className="pb-2.5 flex flex-wrap items-center gap-2">
-                    {reportHtml && activeDocTab === "RTF" && currentStep === "STAFF_TECHNICAL_REVIEW" && (
-                      <button
-                        type="button"
-                        onClick={handleCommitPdfToStorage}
-                        disabled={isRenderingPdf}
-                        className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-xs font-bold rounded-md shadow-sm transition-all cursor-pointer"
-                      >
-                        <span>🔄</span> {isRenderingPdf ? "Rendering PDF..." : "Reflect Changes...and Upload"}
-                      </button>
-                    )}
+                    {reportHtml &&
+                      activeDocTab === "RTF" &&
+                      currentStep === "STAFF_TECHNICAL_REVIEW" && (
+                        <button
+                          type="button"
+                          onClick={handleCommitPdfToStorage}
+                          disabled={isRenderingPdf}
+                          className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-xs font-bold rounded-md shadow-sm transition-all cursor-pointer"
+                        >
+                          <span>🔄</span>{" "}
+                          {isRenderingPdf ? "Rendering PDF..." : "Reflect Changes...and Upload"}
+                        </button>
+                      )}
 
                     <div className="flex items-center gap-2 text-[11px] text-slate-500 font-mono">
                       {activeDocTab === "PDF" ? (
                         <>
                           <span className="truncate max-w-[150px] sm:max-w-[200px]">
-                            {pdfStorageUrl ? `${applicationId}_Final.pdf` : "Draft_Compilation.pdf"}
+                            {pdfStorageUrl
+                              ? `${applicationId}_Final.pdf`
+                              : "Draft_Compilation.pdf"}
                           </span>
                           {pdfStorageUrl && (
                             <a
@@ -1011,7 +1061,8 @@ export default function GMPReportWorkspace({
                           No DER-800-06 Narrative Compiled Yet
                         </p>
                         <p className="text-xs text-slate-500 max-w-sm">
-                          Complete and save the inspection matrix checklist below to generate the initial automated narrative draft.
+                          Complete and save the inspection matrix checklist below to generate the
+                          initial automated narrative draft.
                         </p>
                       </div>
                     )}
@@ -1036,8 +1087,10 @@ export default function GMPReportWorkspace({
                         </h3>
                         <p className="text-xs text-slate-500 max-w-md mb-6 leading-relaxed">
                           The primary report PDF for dossier{" "}
-                          <span className="font-mono font-semibold text-slate-700">#{applicationId}</span> has not been
-                          generated and saved to the{" "}
+                          <span className="font-mono font-semibold text-slate-700">
+                            #{applicationId}
+                          </span>{" "}
+                          has not been generated and saved to the{" "}
                           <span className="font-mono text-amber-800 bg-amber-50 px-1 py-0.5 rounded border border-amber-200">
                             Documents
                           </span>{" "}
@@ -1051,7 +1104,8 @@ export default function GMPReportWorkspace({
                             disabled={isRenderingPdf}
                             className="inline-flex items-center gap-2 px-4 py-2.5 bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-200 text-white text-xs font-bold rounded-lg shadow-sm transition-all cursor-pointer"
                           >
-                            <span>💾</span> {isRenderingPdf ? "Rendering PDF..." : "Reflect Changes...and Upload"}
+                            <span>💾</span>{" "}
+                            {isRenderingPdf ? "Rendering PDF..." : "Reflect Changes...and Upload"}
                           </button>
                         )}
                       </div>
@@ -1091,7 +1145,9 @@ export default function GMPReportWorkspace({
               leadInspectorName={leadInspectorName}
               coInspectors={coInspectors}
               traineeInspectors={traineeInspectors}
-              onSave={currentStep === "STAFF_TECHNICAL_REVIEW" ? handleAICorrelationCompile : undefined}
+              onSave={
+                currentStep === "STAFF_TECHNICAL_REVIEW" ? handleAICorrelationCompile : undefined
+              }
               onSaveDraft={currentStep === "STAFF_TECHNICAL_REVIEW" ? handleSaveDraft : undefined}
               onChange={handleSnapshotUpdate}
               isReadOnly={currentStep !== "STAFF_TECHNICAL_REVIEW"}
@@ -1103,13 +1159,18 @@ export default function GMPReportWorkspace({
               </h3>
 
               {commentsList.length === 0 ? (
-                <p className="text-xs text-slate-400 italic py-2">No tracking entries found on this ledger yet.</p>
+                <p className="text-xs text-slate-400 italic py-2">
+                  No tracking entries found on this ledger yet.
+                </p>
               ) : (
                 <div className="relative border-l border-slate-200 pl-4 space-y-4 ml-2 mt-2">
                   {commentsList.map((item, index) => {
-                    const isRework = item.action === "REWORK" || item.action === "TARGETED_REWORK";
+                    const isRework =
+                      item.action === "REWORK" || item.action === "TARGETED_REWORK";
                     const durationText = item.processingDurationSeconds
-                      ? `${Math.floor(item.processingDurationSeconds / 60)}m ${item.processingDurationSeconds % 60}s`
+                      ? `${Math.floor(item.processingDurationSeconds / 60)}m ${
+                          item.processingDurationSeconds % 60
+                        }s`
                       : "N/A";
                     return (
                       <div key={index} className="relative text-xs">
@@ -1139,13 +1200,18 @@ export default function GMPReportWorkspace({
                               </span>
                               {item.processingDurationSeconds !== undefined && (
                                 <span className="text-[10px] text-slate-500 font-mono">
-                                  ⏱️ QMS Duration: <span className="font-semibold text-slate-700">{durationText}</span>
+                                  ⏱️ QMS Duration:{" "}
+                                  <span className="font-semibold text-slate-700">
+                                    {durationText}
+                                  </span>
                                 </span>
                               )}
                             </div>
                           </div>
 
-                          <p className="text-slate-700 font-medium whitespace-pre-wrap leading-relaxed">{item.text}</p>
+                          <p className="text-slate-700 font-medium whitespace-pre-wrap leading-relaxed">
+                            {item.text}
+                          </p>
 
                           <div className="mt-2 pt-1 border-t border-dashed border-slate-200 text-[10px] text-slate-500 flex flex-wrap gap-x-3 text-ellipsis overflow-hidden">
                             <p>
@@ -1162,7 +1228,8 @@ export default function GMPReportWorkspace({
                             </p>
                             {item.actorRole && (
                               <p>
-                                Role: <span className="font-semibold text-sky-700">{item.actorRole}</span>
+                                Role:{" "}
+                                <span className="font-semibold text-sky-700">{item.actorRole}</span>
                               </p>
                             )}
                           </div>
@@ -1183,7 +1250,8 @@ export default function GMPReportWorkspace({
                   💾 Team Draft Status
                 </h3>
                 <p className="text-[11px] text-slate-500 mb-3 leading-normal">
-                  Working in a technical trio? Save continuous drafts to share field findings without forwarding ownership custody.
+                  Working in a technical trio? Save continuous drafts to share field findings without
+                  forwarding ownership custody.
                 </p>
                 <button
                   type="button"
@@ -1214,8 +1282,8 @@ export default function GMPReportWorkspace({
                   >
                     <option value="">-- Choose VMD Officer --</option>
                     {staffDirectory
-                      .filter(s => s.division === "VMD")
-                      .map(staff => (
+                      .filter((s) => s.division === "VMD")
+                      .map((staff) => (
                         <option key={staff.id} value={staff.id}>
                           {staff.name} ({staff.role})
                         </option>
@@ -1237,12 +1305,15 @@ export default function GMPReportWorkspace({
                       disabled={isLoadingStaff}
                     >
                       <option value="">
-                        {isLoadingStaff ? "Checking inspector availability..." : "-- Select IRSD Vetting Inspector --"}
+                        {isLoadingStaff
+                          ? "Checking inspector availability..."
+                          : "-- Select IRSD Vetting Inspector --"}
                       </option>
                       {staffDirectory
-                        .filter(staff => staff.division === "IRSD")
-                        .map(staff => {
-                          const isConflict = staff.availabilityStatus === "WORKED_ON_INSPECTION";
+                        .filter((staff) => staff.division === "IRSD")
+                        .map((staff) => {
+                          const isConflict =
+                            staff.availabilityStatus === "WORKED_ON_INSPECTION";
                           const isBusy = staff.availabilityStatus === "ON_ANOTHER_INSPECTION";
 
                           return (
@@ -1259,7 +1330,9 @@ export default function GMPReportWorkspace({
                               }
                             >
                               {staff.name} — {staff.division}{" "}
-                              {staff.isAvailable ? " [Available]" : ` [⚠️ ${staff.statusLabel}]`}
+                              {staff.isAvailable
+                                ? " [Available]"
+                                : ` [⚠️ ${staff.statusLabel}]`}
                             </option>
                           );
                         })}
@@ -1282,7 +1355,8 @@ export default function GMPReportWorkspace({
 
               {currentStep === "DIRECTOR_FINAL_SIGN_OFF" && (
                 <div className="mb-4 p-3 bg-amber-50 rounded-lg border border-amber-200 text-[11px] text-amber-900 leading-relaxed animate-fadeIn">
-                  <strong>📋 Adjudication Check:</strong> The checklist snapshot current recommendation reads:{" "}
+                  <strong>📋 Adjudication Check:</strong> The checklist snapshot current
+                  recommendation reads:{" "}
                   <span className="font-bold underline text-amber-800">
                     {checklistSnapshot?.final_recommendation || "PENDING"}
                   </span>
@@ -1301,7 +1375,9 @@ export default function GMPReportWorkspace({
                   placeholder={
                     currentStep === "DIRECTOR_FINAL_SIGN_OFF"
                       ? "Enter validation clearance minutes for final certified sign-off..."
-                      : `Provide dynamic feedback or instructions as ${formatDeskTitle(activeStepWorkflowConfig?.role)}...`
+                      : `Provide dynamic feedback or instructions as ${formatDeskTitle(
+                          activeStepWorkflowConfig?.role
+                        )}...`
                   }
                   className="w-full text-xs bg-white border border-slate-300 rounded-lg p-2.5 focus:ring-1 focus:ring-emerald-500 focus:border-emerald-500 focus:outline-none text-slate-800 placeholder:text-slate-400 font-medium"
                 />
@@ -1314,7 +1390,8 @@ export default function GMPReportWorkspace({
                       type="button"
                       disabled={isSubmitting || !isAuthorizedToForward}
                       onClick={() => {
-                        const recommendation = checklistSnapshot?.final_recommendation || "PENDING";
+                        const recommendation =
+                          checklistSnapshot?.final_recommendation || "PENDING";
                         const msg =
                           recommendation === "CAPA_PENDING"
                             ? "Confirm sign-off on inspection report and dispatch CAPA Directive to applicant profile?"
@@ -1405,7 +1482,8 @@ export default function GMPReportWorkspace({
                     🚨 Direct Rework Assignment
                   </label>
                   <p className="text-[10px] text-slate-500 mb-2 leading-tight">
-                    Bypass intermediate steps and return this report directly to the field inspection team for corrections.
+                    Bypass intermediate steps and return this report directly to the field inspection
+                    team for corrections.
                   </p>
 
                   <button
@@ -1413,7 +1491,9 @@ export default function GMPReportWorkspace({
                     disabled={isSubmitting}
                     onClick={() => {
                       if (!remarks.trim()) {
-                        alert("Please provide official minutes/reasons for returning the report.");
+                        alert(
+                          "Please provide official minutes/reasons for returning the report."
+                        );
                         return;
                       }
                       if (

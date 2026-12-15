@@ -54,6 +54,7 @@ const BASE_CHECKLIST_TEMPLATE = {
   lead_inspector: "",
   co_inspectors: "",
   trainee_inspectors: "",
+  signed_inspectors: [] as string[],
   historical_baseline: {
     prev_date_type: "",
     prev_team: "",
@@ -216,10 +217,7 @@ export default async function LocalReportPage({ params, searchParams }: PageProp
     .maybeSingle();
 
   const authenticatedUserSessionName =
-    userProfilesMap[user.id] ||
-    userData?.name ||
-    user.email ||
-    "Authenticated User";
+    userProfilesMap[user.id] || userData?.name || user.email || "Authenticated User";
 
   const rawBaseRole = userData?.role || "Staff";
   const structuralBaseRole = rawBaseRole.includes("DDD")
@@ -254,7 +252,9 @@ export default async function LocalReportPage({ params, searchParams }: PageProp
 
     return {
       id: log.id.toString(),
-      point: log.point ? log.point.replace(/DDD/g, "Divisional Deputy Director") : "Unknown Desk Node",
+      point: log.point
+        ? log.point.replace(/DDD/g, "Divisional Deputy Director")
+        : "Unknown Desk Node",
       division: finalDivision,
       staffName: log.staffId || "System Pending",
       enteredAt: start.toISOString(),
@@ -326,6 +326,12 @@ export default async function LocalReportPage({ params, searchParams }: PageProp
     activeSnapshot?.leadSignatureUrl ||
     "";
 
+  const resolvedSignedInspectors: string[] = Array.isArray(activeSnapshot?.signed_inspectors)
+    ? activeSnapshot.signed_inspectors
+        .map((s: any) => String(s).trim().toLowerCase())
+        .filter(Boolean)
+    : [];
+
   const initialChecklistSnapshot = activeSnapshot
     ? {
         ...BASE_CHECKLIST_TEMPLATE,
@@ -335,6 +341,7 @@ export default async function LocalReportPage({ params, searchParams }: PageProp
         lead_inspector: resolvedLeadInspectorName,
         co_inspectors: activeSnapshot.co_inspectors || coInspectorsFormatted,
         trainee_inspectors: activeSnapshot.trainee_inspectors || traineeInspectorsFormatted,
+        signed_inspectors: resolvedSignedInspectors,
         lead_signature_url: resolvedLeadSig,
         leadSignatureUrl: resolvedLeadSig,
         signatures: {
@@ -360,6 +367,7 @@ export default async function LocalReportPage({ params, searchParams }: PageProp
         lead_inspector: leadInspectorName,
         co_inspectors: coInspectorsFormatted,
         trainee_inspectors: traineeInspectorsFormatted,
+        signed_inspectors: [],
         lead_signature_url: leadSignatureUrl,
         leadSignatureUrl: leadSignatureUrl,
         signatures: signaturesMap,

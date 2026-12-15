@@ -1,18 +1,21 @@
 "use server";
 
 import { db } from "@/db";
-import { 
+import {
   users,
-  applications, 
-  qmsTimelines, 
-  localInspectionReports, 
+  applications,
+  qmsTimelines,
+  localInspectionReports,
   inspectionObservationsAnalytics,
-  companies
+  companies,
+  riskAssessmentsRoutine,
+  facilities,
 } from "@/db/schema";
 import { eq, and, isNull, desc } from "drizzle-orm";
 import { revalidatePath } from "next/cache";
 import { inspectionReportWorkflow } from "@/config/workflows/inspectionReportWorkflow";
 import { sendOversightEmail } from "@/lib/utils/mail";
+import { recordRoutineRiskAssessment } from "@/lib/LocalInspectionReports/services/routineRiskAssessmentService";
 
 interface TransitionPayload {
   applicationId: number;
@@ -37,7 +40,7 @@ export async function executeInspectionReportTransition({
   actingUserName,
   targetUserId,
   remarks,
-  checklistSnapshot
+  checklistSnapshot,
 }: TransitionPayload) {
   try {
     const config = inspectionReportWorkflow;
@@ -58,7 +61,7 @@ export async function executeInspectionReportTransition({
     } else if (direction === "TARGETED_REWORK") {
       targetStepKey = customTargetStepKey || "STAFF_TECHNICAL_REVIEW";
     } else {
-      targetStepKey = currentStepKey; 
+      targetStepKey = currentStepKey;
     }
 
     if (!targetStepKey) throw new Error(`Invalid destination step for route transition.`);
@@ -71,7 +74,7 @@ export async function executeInspectionReportTransition({
       const appRecord = await tx
         .select({
           app: applications,
-          companyName: companies.name
+          companyName: companies.name,
         })
         .from(applications)
         .innerJoin(companies, eq(applications.companyId, companies.id))
@@ -98,7 +101,7 @@ export async function executeInspectionReportTransition({
       // --- 🌟 STRATEGIC INTERCEPTOR FOR TERMINAL STATUS FORK (DIRECTOR SIGN-OFF) 🌟 ---
       if (currentStepKey === "DIRECTOR_FINAL_SIGN_OFF" && direction === "FORWARD") {
         const recommendation = incomingSnapshot?.final_recommendation || "PENDING";
-        
+
         if (recommendation === "CAPA_PENDING") {
           finalStatusLabel = "AWAITING_CAPA";
           finalTitle = "Applicant Notification Hub - CAPA Request Issued";
@@ -121,29 +124,36 @@ export async function executeInspectionReportTransition({
         assignedToId: targetUserId,
         action: direction,
         text: remarks,
-        timestamp: timestamp.toISOString()
+        timestamp: timestamp.toISOString(),
       };
 
       // ------------------------------------------------------------------
       // 4. RESOLVE ASSIGNEE FOR REVERSE / POOL PATHWAYS
       // ------------------------------------------------------------------
-      const isValidUuid = (id: string | null | undefined): boolean => 
+      const isValidUuid = (id: string | null | undefined): boolean =>
         !!id && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 
       let finalVettingInspectorId: string | null = isValidUuid(targetUserId) ? targetUserId : null;
 
       // Determine if destination is a Role/Pool level desk (e.g. Director, LOD)
-      const isLODPoolDesk = targetStepKey === "DIRECTOR_FINAL_SIGN_OFF" || 
-                            targetStepKey === "DIRECTOR_INTAKE" ||
-                            nextStep.role === "LOD" || 
-                            nextStep.role === "Director";
+      const isLODPoolDesk =
+        targetStepKey === "DIRECTOR_FINAL_SIGN_OFF" ||
+        targetStepKey === "DIRECTOR_INTAKE" ||
+        nextStep.role === "LOD" ||
+        nextStep.role === "Director";
 
       // Check if destination is specifically IRSD Intake / Routing Desk
-      const isIrsdIntakeDesk = targetStepKey === "DDD_IRSD_INTAKE" || 
-                                formattedToStep === "Divisional Deputy Director IRSD Routing";
+      const isIrsdIntakeDesk =
+        targetStepKey === "DDD_IRSD_INTAKE" ||
+        formattedToStep === "Divisional Deputy Director IRSD Routing";
 
       // A. IF NO EXPLICIT TARGET & RETURNING BACKWARD
-      if (!finalVettingInspectorId && (direction === "REWORK" || direction === "TARGETED_REWORK") && !isLODPoolDesk && !isIrsdIntakeDesk) {
+      if (
+        !finalVettingInspectorId &&
+        (direction === "REWORK" || direction === "TARGETED_REWORK") &&
+        !isLODPoolDesk &&
+        !isIrsdIntakeDesk
+      ) {
         const [priorTimeline] = await tx
           .select({ staffId: qmsTimelines.staffId })
           .from(qmsTimelines)
@@ -183,7 +193,8 @@ export async function executeInspectionReportTransition({
       // ------------------------------------------------------------------
       const assignedOwner = isLODPoolDesk ? null : finalVettingInspectorId;
 
-      await tx.update(applications)
+      await tx
+        .update(applications)
         .set({
           currentPoint: formattedToStep,
           status: finalStatusLabel,
@@ -199,23 +210,30 @@ export async function executeInspectionReportTransition({
               currentOwnerId: assignedOwner,
               assignedVettingInspectorId: assignedOwner,
               assignedAt: timestamp.toISOString(),
-              lastAction: direction
-            }
-          }
+              lastAction: direction,
+            },
+          },
         })
         .where(eq(applications.id, applicationId));
 
       // ------------------------------------------------------------------
-      // 📊 6. ANALYTICAL WAREHOUSE PIPELINE (FORWARD ONLY)
+      // 📊 6. ANALYTICAL WAREHOUSE PIPELINE & ROUTINE RISK RE-CATEGORIZATION (FORWARD ONLY)
       // ------------------------------------------------------------------
       if (incomingSnapshot && direction === "FORWARD") {
-        const docNumber = incomingSnapshot.report_doc_number || `NAFDAC/VMD/GMP/${applicationId}/2026`;
+        const docNumber =
+          incomingSnapshot.report_doc_number || `NAFDAC/VMD/GMP/${applicationId}/2026`;
         const obsList = incomingSnapshot.observations || [];
 
-        const criticalCount = incomingSnapshot.critical_count ?? obsList.filter((o: any) => o.severity === "critical").length;
-        const majorCount = incomingSnapshot.major_count ?? obsList.filter((o: any) => o.severity === "major").length;
-        const otherCount = incomingSnapshot.other_count ?? obsList.filter((o: any) => o.severity === "other").length;
-        const totalObs = obsList.length || (criticalCount + majorCount + otherCount);
+        const criticalCount =
+          incomingSnapshot.critical_count ??
+          obsList.filter((o: any) => o.severity === "critical").length;
+        const majorCount =
+          incomingSnapshot.major_count ??
+          obsList.filter((o: any) => o.severity === "major").length;
+        const otherCount =
+          incomingSnapshot.other_count ??
+          obsList.filter((o: any) => o.severity === "other").length;
+        const totalObs = obsList.length || criticalCount + majorCount + otherCount;
 
         const rec = incomingSnapshot.final_recommendation || "PENDING";
         const isCapaReq = rec === "CAPA_PENDING";
@@ -227,7 +245,8 @@ export async function executeInspectionReportTransition({
             companyId: app.companyId,
             reportDocNumber: docNumber,
             typeOfInspection: incomingSnapshot.type_of_inspection || "PRI",
-            facilityState: oldDetails.facilityAddressState || incomingSnapshot.facilityState || null,
+            facilityState:
+              oldDetails.facilityAddressState || incomingSnapshot.facilityState || null,
             criticalCount: criticalCount,
             majorCount: majorCount,
             otherCount: otherCount,
@@ -260,25 +279,85 @@ export async function executeInspectionReportTransition({
           const analyticsRows = obsList.map((obs: any) => ({
             reportId: upsertedReport.id,
             companyId: app.companyId,
-            qualitySystem: obs.qualitySystem || obs.quality_system || obs.system || "General Quality System",
+            qualitySystem:
+              obs.qualitySystem ||
+              obs.quality_system ||
+              obs.system ||
+              "General Quality System",
             severity: String(obs.severity || "OTHER").toUpperCase(),
-            rootCauseCategory: obs.root_cause_category || obs.rootCauseCategory || obs.root_cause || obs.rootCause || "Uncategorized",
-            observationText: obs.observationText || obs.observation_text || obs.text || obs.observation || "Observation recorded without description.",
+            rootCauseCategory:
+              obs.root_cause_category ||
+              obs.rootCauseCategory ||
+              obs.root_cause ||
+              obs.rootCause ||
+              "Uncategorized",
+            observationText:
+              obs.observationText ||
+              obs.observation_text ||
+              obs.text ||
+              obs.observation ||
+              "Observation recorded without description.",
           }));
 
           await tx.insert(inspectionObservationsAnalytics).values(analyticsRows);
+        }
+
+        // Post-inspection routine risk re-categorization at Director sign-off
+        // Guard strictly on ROUTINE inspection/application type + valid facilityId
+        const resolvedFacilityId =
+          incomingSnapshot.facility_id ||
+          incomingSnapshot.facilityId ||
+          oldDetails.facilityId ||
+          oldDetails.facility_id ||
+          (app as any).facilityId ||
+          null;
+
+        const rawInspectionType = String(
+          incomingSnapshot.type_of_inspection ||
+            incomingSnapshot.inspection_type ||
+            incomingSnapshot.application_type ||
+            oldDetails.inspectionType ||
+            oldDetails.workflowType ||
+            oldDetails.inspectionWorkflowMeta?.inspectionType ||
+            app.type ||
+            ""
+        )
+          .trim()
+          .toUpperCase();
+
+        const isRoutineInspection =
+          rawInspectionType === "ROUTINE" ||
+          rawInspectionType === "ROUTINE_INSPECTION" ||
+          rawInspectionType === "ROUTINE_GMP" ||
+          rawInspectionType.includes("ROUTINE");
+
+        if (
+          currentStepKey === "DIRECTOR_FINAL_SIGN_OFF" &&
+          isRoutineInspection &&
+          isValidUuid(resolvedFacilityId)
+        ) {
+          await recordRoutineRiskAssessment({
+            facilityId: resolvedFacilityId,
+            applicationId,
+            criticalDeficiencies: criticalCount,
+            majorDeficiencies: majorCount,
+            otherDeficiencies: otherCount,
+            overallRiskRating: incomingSnapshot.overall_risk_rating || null,
+            nextInspectionDate: incomingSnapshot.next_inspection_date || null,
+            sourceStage: "POST_INSPECTION_RE_CATEGORIZATION",
+          });
         }
       }
 
       // ------------------------------------------------------------------
       // ⏱️ 7. CLOSE PREVIOUS & OPEN NEW AUTHORITATIVE QMS TIMELINE INTERVAL
       // ------------------------------------------------------------------
-      await tx.update(qmsTimelines)
+      await tx
+        .update(qmsTimelines)
         .set({ endTime: timestamp })
-        .where(and(
-          eq(qmsTimelines.applicationId, applicationId),
-          isNull(qmsTimelines.endTime)
-        ));
+        .where(
+          and(eq(qmsTimelines.applicationId, applicationId), isNull(qmsTimelines.endTime))
+        );
 
       await tx.insert(qmsTimelines).values({
         applicationId,
@@ -291,8 +370,8 @@ export async function executeInspectionReportTransition({
           action: direction,
           assignedBy: actingUserId,
           assignedByName: actingUserName,
-          remarks: remarks
-        }
+          remarks: remarks,
+        },
       });
 
       // ------------------------------------------------------------------
@@ -301,7 +380,6 @@ export async function executeInspectionReportTransition({
       let recipientEmail: string | undefined = undefined;
 
       if (assignedOwner) {
-        // If an explicit officer is assigned, grab their email from the users table
         const [assignedUserRecord] = await tx
           .select({ email: users.email })
           .from(users)
@@ -312,7 +390,6 @@ export async function executeInspectionReportTransition({
           recipientEmail = assignedUserRecord.email;
         }
       } else if (nextStep.role === "Director") {
-        // Fallback to Director email env configuration or pool query if role is Director
         const [directorRecord] = await tx
           .select({ email: users.email })
           .from(users)
@@ -325,15 +402,16 @@ export async function executeInspectionReportTransition({
       revalidatePath("/LocalInspectionReports/Director/Inbox", "page");
       revalidatePath("/LocalInspectionReports/Inspectors/Inbox", "page");
 
-      return { 
-        success: true, 
-        arrivedAt: targetStepKey, 
+      return {
+        success: true,
+        arrivedAt: targetStepKey,
         currentStatus: finalStatusLabel,
         appNumber: app.applicationNumber,
         appType: app.type,
         companyName,
-        facilityName: oldDetails.facilityName || incomingSnapshot?.inspected_site_name || "N/A",
-        recipientEmail
+        facilityName:
+          oldDetails.facilityName || incomingSnapshot?.inspected_site_name || "N/A",
+        recipientEmail,
       };
     });
 
@@ -354,14 +432,19 @@ export async function executeInspectionReportTransition({
         facilityName: transactionResult.facilityName,
         lodRemarks: remarks,
         customRecipient: transactionResult.recipientEmail,
-        emailTitle: `New Desk Assignment: ${nextStep.title}`
+        emailTitle: `New Desk Assignment: ${nextStep.title}`,
       });
     } else {
-      console.log(`\n⚠️ [ROUTING ENGINE] Email dispatch skipped: recipientEmail was not resolved or transaction failed.\n`);
+      console.log(
+        `\n⚠️ [ROUTING ENGINE] Email dispatch skipped: recipientEmail was not resolved or transaction failed.\n`
+      );
     }
 
-    return { success: true, arrivedAt: transactionResult.arrivedAt, currentStatus: transactionResult.currentStatus };
-
+    return {
+      success: true,
+      arrivedAt: transactionResult.arrivedAt,
+      currentStatus: transactionResult.currentStatus,
+    };
   } catch (error: any) {
     console.error("INSPECTION_ROUTING_ENGINE_ERROR:", error);
     return { success: false, error: error.message };
