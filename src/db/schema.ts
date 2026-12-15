@@ -50,19 +50,27 @@ export const facilities = pgTable("facilities", {
   id: uuid("id").primaryKey().defaultRandom(),
   name: text("name").notNull(),
   address: text("address"),
-  country: varchar("country", { length: 100 }), // <-- Added missing country column
-  companyId: uuid("company_id").references(() => companies.id, {
-    onDelete: "cascade",
-  }),
-  facilityType: varchar("facility_type", { length: 100 }).notNull().default("Veterinary Pharmaceuticals"),
-  latitude: doublePrecision("latitude"),
-  longitude: doublePrecision("longitude"),
-  geom: geographyPoint("geom"), 
-  isCategorized: boolean("is_categorized").default(false).notNull(),
-  categorizedBy: uuid("categorized_by").references(() => users.id, { onDelete: "set null" }),
-  categorizedAt: timestamp("categorized_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
   updatedAt: timestamp("updated_at", { withTimezone: true }).defaultNow().notNull(),
+  companyId: integer("company_id").references(() => companies.id, {
+    onDelete: "cascade",
+  }),
+  latitude: doublePrecision("latitude"),
+  longitude: doublePrecision("longitude"),
+  facilityType: varchar("facility_type", { length: 100 })
+    .notNull()
+    .default("Veterinary Pharmaceuticals"),
+  geom: geographyPoint("geom"),
+  isCategorized: boolean("is_categorized").default(false).notNull(),
+  categorizedBy: uuid("categorized_by").references(() => users.id, {
+    onDelete: "set null",
+  }),
+  categorizedAt: timestamp("categorized_at", { withTimezone: true }),
+  currentRiskRating: varchar("current_risk_rating", { length: 10 }),
+  nextInspectionDate: timestamp("next_inspection_date", {
+    withTimezone: false,
+  }),
+  country: varchar("country", { length: 100 }),
 });
 
 export const facilitiesRelations = relations(facilities, ({ one, many }) => ({

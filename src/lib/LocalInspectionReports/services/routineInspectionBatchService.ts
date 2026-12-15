@@ -7,13 +7,13 @@ import {
   facilities,
   companies,
 } from "@/db/schema";
-import { eq, and, asc, desc, inArray, notInArray, sql } from "drizzle-orm";
+import { eq, and, asc, desc, inArray, notInArray, ne, sql } from "drizzle-orm";
 
 export interface RoutineCandidateFacility {
   facilityId: string;
   facilityName: string;
   facilityAddress: string;
-  facilityType: string;
+  facilityType: string | null;
   country: string | null;
   companyId: number | null;
   companyName: string;
@@ -43,7 +43,12 @@ export interface RoutineBatchUpdateItem {
   nextInspectionDate?: string | null; // YYYY-MM-DD
   inspectionType?: string;
   driver?: string;
-  status?: "PENDING_SCHEDULE" | "SCHEDULED" | "IN_PROGRESS" | "COMPLETED" | "CANCELLED";
+  status?:
+    | "PENDING_SCHEDULE"
+    | "SCHEDULED"
+    | "IN_PROGRESS"
+    | "COMPLETED"
+    | "CANCELLED";
   inspectors: Array<{
     inspectorId: string;
     role: "TEAM_LEADER" | "CO_INSPECTOR" | "TRAINEE_INSPECTOR";
@@ -76,13 +81,20 @@ function getRiskPriorityRank(rating?: string | null): number {
   }
 }
 
-function toDateOnlyString(value: Date | string | null | undefined): string | null {
+function toDateOnlyString(
+  value: Date | string | null | undefined
+): string | null {
   if (!value) return null;
   if (typeof value === "string") {
-    return value.slice(0, 10);
+    return value.slice(0, 10) || null;
   }
-  if (Number.isNaN(value.getTime())) return null;
-  return value.toISOString().slice(0, 10);
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) return null;
+    return value.toISOString().slice(0, 10);
+  }
+  const coerced = new Date(String(value));
+  if (Number.isNaN(coerced.getTime())) return null;
+  return coerced.toISOString().slice(0, 10);
 }
 
 /**
@@ -92,18 +104,23 @@ function toDateOnlyString(value: Date | string | null | undefined): string | nul
 export async function getRoutineInspectionCandidates(
   options: GetRoutineCandidatesOptions = {}
 ): Promise<RoutineCandidateFacility[]> {
+  const safeOptions = options ?? {};
   const {
     startDate,
     endDate,
     excludeAlreadyScheduled = false,
     riskRatings,
-  } = options;
+  } = safeOptions;
 
   const conditions = [eq(facilities.isCategorized, true)];
 
-  if (riskRatings && riskRatings.length > 0) {
-    const normalized = riskRatings.map((r) => r.toUpperCase());
-    conditions.push(inArray(facilities.currentRiskRating, normalized));
+  if (Array.isArray(riskRatings) && riskRatings.length > 0) {
+    const normalized = riskRatings
+      .map((r) => String(r || "").trim().toUpperCase())
+      .filter(Boolean);
+    if (normalized.length > 0) {
+      conditions.push(inArray(facilities.currentRiskRating, normalized));
+    }
   }
 
   const facilityRows = await db
@@ -115,49 +132,24 @@ export async function getRoutineInspectionCandidates(
       country: facilities.country,
       companyId: facilities.companyId,
       companyName: companies.name,
-      companyAddress: companies.address,
       currentRiskRating: facilities.currentRiskRating,
-      facilityNextDate: facilities.nextInspectionDate,
+      nextInspectionDate: facilities.nextInspectionDate,
     })
     .from(facilities)
     .leftJoin(companies, eq(facilities.companyId, companies.id))
     .where(and(...conditions))
     .orderBy(asc(facilities.nextInspectionDate), asc(facilities.name));
 
-  if (facilityRows.length === 0) {
+  if (!Array.isArray(facilityRows) || facilityRows.length === 0) {
     return [];
   }
 
-  const facilityIds = facilityRows.map((f) => f.facilityId);
+  const facilityIds = facilityRows
+    .map((f) => f?.facilityId)
+    .filter((id): id is string => Boolean(id));
 
-  // Pull latest routine risk assessment per facility
-  const assessmentRows = await db
-    .select({
-      id: riskAssessmentsRoutine.id,
-      facilityId: riskAssessmentsRoutine.facilityId,
-      overallRiskRating: riskAssessmentsRoutine.overallRiskRating,
-      nextInspectionDate: riskAssessmentsRoutine.nextInspectionDate,
-      sourceStage: riskAssessmentsRoutine.sourceStage,
-      status: riskAssessmentsRoutine.status,
-      createdAt: riskAssessmentsRoutine.createdAt,
-    })
-    .from(riskAssessmentsRoutine)
-    .where(
-      and(
-        inArray(riskAssessmentsRoutine.facilityId, facilityIds),
-        eq(riskAssessmentsRoutine.status, "COMPLETED")
-      )
-    )
-    .orderBy(desc(riskAssessmentsRoutine.createdAt), desc(riskAssessmentsRoutine.id));
-
-  const latestAssessmentByFacility = new Map<
-    string,
-    (typeof assessmentRows)[number]
-  >();
-  for (const row of assessmentRows) {
-    if (!latestAssessmentByFacility.has(row.facilityId)) {
-      latestAssessmentByFacility.set(row.facilityId, row);
-    }
+  if (facilityIds.length === 0) {
+    return [];
   }
 
   // Pull latest non-cancelled routine schedule per facility
@@ -174,7 +166,7 @@ export async function getRoutineInspectionCandidates(
     .where(
       and(
         inArray(inspectionSchedulesRoutine.facilityId, facilityIds),
-        sql`${inspectionSchedulesRoutine.status} <> 'CANCELLED'`
+        ne(inspectionSchedulesRoutine.status, "CANCELLED")
       )
     )
     .orderBy(desc(inspectionSchedulesRoutine.createdAt));
@@ -183,8 +175,8 @@ export async function getRoutineInspectionCandidates(
     string,
     (typeof existingSchedules)[number]
   >();
-  for (const sch of existingSchedules) {
-    if (!latestScheduleByFacility.has(sch.facilityId)) {
+  for (const sch of existingSchedules ?? []) {
+    if (sch?.facilityId && !latestScheduleByFacility.has(sch.facilityId)) {
       latestScheduleByFacility.set(sch.facilityId, sch);
     }
   }
@@ -192,24 +184,21 @@ export async function getRoutineInspectionCandidates(
   const candidates: RoutineCandidateFacility[] = [];
 
   for (const fac of facilityRows) {
-    const assessment = latestAssessmentByFacility.get(fac.facilityId);
+    if (!fac?.facilityId) continue;
+
     const existingSch = latestScheduleByFacility.get(fac.facilityId);
 
     if (
       excludeAlreadyScheduled &&
       existingSch &&
-      (existingSch.status === "SCHEDULED" || existingSch.status === "IN_PROGRESS")
+      (existingSch.status === "SCHEDULED" ||
+        existingSch.status === "IN_PROGRESS")
     ) {
       continue;
     }
 
-    const effectiveRating =
-      assessment?.overallRiskRating || fac.currentRiskRating || null;
-
-    const effectiveNextDate =
-      toDateOnlyString(assessment?.nextInspectionDate) ||
-      toDateOnlyString(fac.facilityNextDate) ||
-      null;
+    const effectiveRating = fac.currentRiskRating || null;
+    const effectiveNextDate = toDateOnlyString(fac.nextInspectionDate);
 
     if (startDate && effectiveNextDate && effectiveNextDate < startDate) {
       continue;
@@ -220,19 +209,19 @@ export async function getRoutineInspectionCandidates(
 
     candidates.push({
       facilityId: fac.facilityId,
-      facilityName: fac.facilityName,
-      facilityAddress: fac.facilityAddress || fac.companyAddress || "",
-      facilityType: fac.facilityType,
-      country: fac.country,
-      companyId: fac.companyId,
-      companyName: fac.companyName || fac.facilityName,
+      facilityName: fac.facilityName || "Unnamed Facility",
+      facilityAddress: fac.facilityAddress || "",
+      facilityType: fac.facilityType ?? null,
+      country: fac.country ?? null,
+      companyId: fac.companyId ?? null,
+      companyName: fac.companyName || fac.facilityName || "Unnamed Facility",
       riskRating: effectiveRating,
       riskRank: getRiskPriorityRank(effectiveRating),
       nextInspectionDate: effectiveNextDate,
-      latestAssessmentId: assessment?.id ?? null,
-      latestAssessmentSource: assessment?.sourceStage ?? null,
+      latestAssessmentId: null,
+      latestAssessmentSource: null,
       existingScheduleId: existingSch?.id ?? null,
-      existingScheduledDate: existingSch?.scheduledDate ?? null,
+      existingScheduledDate: toDateOnlyString(existingSch?.scheduledDate),
       existingScheduleStatus: existingSch?.status ?? null,
       existingBatchId: existingSch?.batchId ?? null,
     });
@@ -269,26 +258,38 @@ export async function processRoutineInspectionBatch({
 }: ProcessRoutineBatchParams) {
   let targetBatchId = batchId;
   const now = new Date();
+  const safeUpdates = Array.isArray(updates) ? updates : [];
+  const safeActiveScheduleIds = Array.isArray(activeScheduleIds)
+    ? activeScheduleIds
+    : [];
 
-  const allScheduledDates = updates.map((u) => u.scheduledDate).filter(Boolean);
+  const allScheduledDates = safeUpdates
+    .map((u) => u.scheduledDate)
+    .filter(Boolean);
   const calculatedStartDate =
     allScheduledDates.length > 0
-      ? allScheduledDates.reduce((min, d) => (d < min ? d : min), allScheduledDates[0])
+      ? allScheduledDates.reduce(
+          (min, d) => (d < min ? d : min),
+          allScheduledDates[0]
+        )
       : startDate;
   const calculatedEndDate =
     allScheduledDates.length > 0
-      ? allScheduledDates.reduce((max, d) => (d > max ? d : max), allScheduledDates[0])
+      ? allScheduledDates.reduce(
+          (max, d) => (d > max ? d : max),
+          allScheduledDates[0]
+        )
       : endDate;
 
   // 1. Resolve or create schedule_batches_routine container
   if (!targetBatchId) {
-    if (activeScheduleIds.length > 0) {
+    if (safeActiveScheduleIds.length > 0) {
       const [linked] = await db
         .select({ batchId: inspectionSchedulesRoutine.batchId })
         .from(inspectionSchedulesRoutine)
         .where(
           and(
-            inArray(inspectionSchedulesRoutine.id, activeScheduleIds),
+            inArray(inspectionSchedulesRoutine.id, safeActiveScheduleIds),
             sql`${inspectionSchedulesRoutine.batchId} IS NOT NULL`
           )
         )
@@ -353,7 +354,7 @@ export async function processRoutineInspectionBatch({
   const savedScheduleIds = await db.transaction(async (tx) => {
     const keptIds: string[] = [];
 
-    for (const item of updates) {
+    for (const item of safeUpdates) {
       let currentScheduleId = item.scheduleId || null;
 
       if (!currentScheduleId && item.facilityId) {
@@ -392,7 +393,10 @@ export async function processRoutineInspectionBatch({
         null;
 
       if (currentScheduleId) {
-        if (activeScheduleIds.length > 0 && !activeScheduleIds.includes(currentScheduleId)) {
+        if (
+          safeActiveScheduleIds.length > 0 &&
+          !safeActiveScheduleIds.includes(currentScheduleId)
+        ) {
           continue;
         }
 
@@ -407,7 +411,9 @@ export async function processRoutineInspectionBatch({
             details: sql`
               COALESCE(${inspectionSchedulesRoutine.details}, '{}'::jsonb)
               || ${JSON.stringify({
-                ...(item.driver !== undefined ? { assignedDriver: item.driver } : {}),
+                ...(item.driver !== undefined
+                  ? { assignedDriver: item.driver }
+                  : {}),
                 ...(item.inspectionType !== undefined
                   ? { inspectionType: item.inspectionType }
                   : {}),
@@ -442,11 +448,15 @@ export async function processRoutineInspectionBatch({
       // Sync team assignments
       await tx
         .delete(inspectionTeamAssignmentsRoutine)
-        .where(eq(inspectionTeamAssignmentsRoutine.scheduleId, currentScheduleId));
+        .where(
+          eq(inspectionTeamAssignmentsRoutine.scheduleId, currentScheduleId)
+        );
 
-      if (item.inspectors && item.inspectors.length > 0) {
+      if (Array.isArray(item.inspectors) && item.inspectors.length > 0) {
         const uniqueTeam = Array.from(
-          new Map(item.inspectors.map((ins) => [ins.inspectorId, ins])).values()
+          new Map(
+            item.inspectors.map((ins) => [ins.inspectorId, ins])
+          ).values()
         );
 
         await tx.insert(inspectionTeamAssignmentsRoutine).values(
@@ -461,7 +471,9 @@ export async function processRoutineInspectionBatch({
 
     // Unlink any schedules previously in this batch that were removed
     if (targetBatchId) {
-      const unlinkFilters = [eq(inspectionSchedulesRoutine.batchId, targetBatchId)];
+      const unlinkFilters = [
+        eq(inspectionSchedulesRoutine.batchId, targetBatchId),
+      ];
       if (keptIds.length > 0) {
         unlinkFilters.push(notInArray(inspectionSchedulesRoutine.id, keptIds));
       }
