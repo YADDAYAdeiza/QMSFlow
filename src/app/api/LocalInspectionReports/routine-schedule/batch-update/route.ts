@@ -86,6 +86,8 @@ export async function PUT(req: Request) {
       scheduleIds: result.scheduleIds,
       startDate: result.startDate,
       endDate: result.endDate,
+      status: result.status,
+      currentPoint: result.currentPoint,
       message: "Routine inspection batch saved successfully.",
     });
   } catch (error: any) {

@@ -3,19 +3,43 @@
 import React, { useState, useMemo } from "react";
 
 export interface HistoryEntry {
-  action: string;
-  actorRole: string;
+  action?: string;
+  actorRole?: string;
+  actorName?: string;
   actorId?: string;
-  comments: string;
+  comments?: string | null;
+  remarks?: string | null;
+  comment?: string | null;
+  notes?: string | null;
   fromStep?: string;
   toStep?: string;
-  timestamp: string;
+  fromPoint?: string;
+  toPoint?: string;
+  fromStatus?: string;
+  toStatus?: string;
+  timestamp?: string;
 }
 
 interface BatchHistoryModalProps {
   batchReference: string;
   title: string;
-  history: HistoryEntry[] | null | undefined;
+  history: HistoryEntry[] | string | null | undefined;
+}
+
+function extractComments(entry: HistoryEntry): string {
+  const candidates = [
+    entry.comments,
+    entry.remarks,
+    entry.comment,
+    entry.notes,
+  ];
+
+  for (const val of candidates) {
+    if (typeof val === "string" && val.trim().length > 0) {
+      return val.trim();
+    }
+  }
+  return "No comments provided.";
 }
 
 export default function BatchHistoryModal({
@@ -48,14 +72,18 @@ export default function BatchHistoryModal({
     );
   }, [history]);
 
-  const getActionBadge = (action: string) => {
+  const getActionBadge = (action?: string) => {
     switch (action) {
       case "APPROVE":
+      case "APPROVED_BY_DIRECTOR":
         return "bg-emerald-100 text-emerald-800 border-emerald-300";
       case "REWORK":
+      case "RETURNED_FOR_REWORK":
+      case "REWORK_REQUIRED":
         return "bg-amber-100 text-amber-800 border-amber-300";
       case "RECOMMEND_RESUBMIT":
       case "RECOMMEND_FOR_APPROVAL":
+      case "RECOMMENDED_FOR_APPROVAL":
         return "bg-blue-100 text-blue-800 border-blue-300";
       default:
         return "bg-slate-100 text-slate-800 border-slate-300";
@@ -78,10 +106,12 @@ export default function BatchHistoryModal({
             <div className="flex justify-between items-start border-b pb-3 border-slate-200 gap-3 w-full min-w-0 text-left">
               <div className="min-w-0 flex-1 overflow-hidden text-left">
                 <h3 className="text-base font-bold text-slate-900 truncate block text-left">
-                  Audit Trail & Minutes History
+                  Audit Trail &amp; Minutes History
                 </h3>
                 <p className="text-xs text-slate-500 font-mono mt-1 break-all text-left">
-                  <span className="font-semibold text-slate-700">Ref: {batchReference || "N/A"}</span>
+                  <span className="font-semibold text-slate-700">
+                    Ref: {batchReference || "N/A"}
+                  </span>
                   {title ? ` — ${title}` : ""}
                 </p>
               </div>
@@ -110,6 +140,12 @@ export default function BatchHistoryModal({
                         })
                       : "N/A";
 
+                    const fromLabel = entry.fromStep || entry.fromPoint || entry.fromStatus;
+                    const toLabel = entry.toStep || entry.toPoint || entry.toStatus;
+                    const actorLabel =
+                      entry.actorRole || entry.actorName || "Divisional Deputy Director";
+                    const commentText = extractComments(entry);
+
                     return (
                       <div key={idx} className="relative group min-w-0 text-left">
                         <div className="absolute -left-[23px] top-1.5 w-3 h-3 rounded-full bg-slate-400 border-2 border-white ring-2 ring-slate-100" />
@@ -129,21 +165,21 @@ export default function BatchHistoryModal({
                           </div>
 
                           <div className="text-xs font-semibold text-slate-800 truncate text-left">
-                            Actor: {entry.actorRole || "Divisional Deputy Director"}
+                            Actor: {actorLabel}
                           </div>
 
-                          {entry.fromStep && entry.toStep && (
+                          {fromLabel && toLabel && (
                             <div className="text-[11px] text-slate-500 flex items-center gap-1 font-mono truncate text-left">
-                              <span>{entry.fromStep}</span>
+                              <span>{fromLabel}</span>
                               <span>➔</span>
                               <span className="font-semibold text-slate-700">
-                                {entry.toStep}
+                                {toLabel}
                               </span>
                             </div>
                           )}
 
                           <div className="text-xs text-slate-700 bg-white p-2.5 rounded border border-slate-200 italic whitespace-pre-wrap break-words mt-1 text-left">
-                            "{entry.comments || "No comments provided."}"
+                            &ldquo;{commentText}&rdquo;
                           </div>
                         </div>
                       </div>

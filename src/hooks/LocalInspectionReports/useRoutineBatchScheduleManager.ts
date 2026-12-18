@@ -1,10 +1,11 @@
 "use client";
 
-import { useState, useCallback } from "react";
+import { useState, useCallback, useEffect } from "react";
 import type {
   RoutineCandidateFacility,
   RoutineBatchUpdateItem,
 } from "@/lib/LocalInspectionReports/services/routineInspectionBatchService";
+import type { InitialRoutineBatchPayload } from "@/app/LocalInspectionReports/routine-schedule/page";
 
 export interface RoutineEditableRow {
   rowKey: string;
@@ -31,6 +32,7 @@ export interface InspectorOption {
 }
 
 interface UseRoutineBatchScheduleManagerOptions {
+  initialBatch?: InitialRoutineBatchPayload;
   initialBatchId?: string;
   initialStartDate?: string;
   initialEndDate?: string;
@@ -49,22 +51,35 @@ export function useRoutineBatchScheduleManager(
   const todayStr = new Date().toISOString().slice(0, 10);
 
   const [batchId, setBatchId] = useState<string | undefined>(
-    options.initialBatchId
+    options.initialBatch?.batchId || options.initialBatchId
   );
   const [startDate, setStartDate] = useState<string>(
-    options.initialStartDate || todayStr
+    options.initialBatch?.startDate || options.initialStartDate || todayStr
   );
   const [endDate, setEndDate] = useState<string>(
-    options.initialEndDate || todayStr
+    options.initialBatch?.endDate || options.initialEndDate || todayStr
   );
-  const [remarks, setRemarks] = useState<string>("");
+  const [remarks, setRemarks] = useState<string>(
+    options.initialBatch?.remarks || ""
+  );
 
   const [candidates, setCandidates] = useState<RoutineCandidateFacility[]>([]);
-  const [rows, setRows] = useState<RoutineEditableRow[]>([]);
+  const [rows, setRows] = useState<RoutineEditableRow[]>(
+    options.initialBatch?.rows || []
+  );
   const [isLoadingCandidates, setIsLoadingCandidates] = useState<boolean>(false);
   const [isSaving, setIsSaving] = useState<boolean>(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [successMessage, setSuccessMessage] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!options.initialBatch) return;
+    setBatchId(options.initialBatch.batchId);
+    setStartDate(options.initialBatch.startDate || todayStr);
+    setEndDate(options.initialBatch.endDate || todayStr);
+    setRemarks(options.initialBatch.remarks || "");
+    setRows(options.initialBatch.rows || []);
+  }, [options.initialBatch, todayStr]);
 
   const loadCandidates = useCallback(
     async (params?: {
@@ -200,7 +215,8 @@ export function useRoutineBatchScheduleManager(
     setSuccessMessage(null);
 
     if (rows.length === 0) {
-      const msg = "Select at least one categorized facility before saving a routine batch.";
+      const msg =
+        "Select at least one categorized facility before saving a routine batch.";
       setErrorMessage(msg);
       return { success: false, error: msg };
     }

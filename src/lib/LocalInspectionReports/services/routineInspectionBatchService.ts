@@ -3,11 +3,11 @@ import {
   scheduleBatchesRoutine,
   inspectionSchedulesRoutine,
   inspectionTeamAssignmentsRoutine,
-  riskAssessmentsRoutine,
   facilities,
   companies,
 } from "@/db/schema";
 import { eq, and, asc, desc, inArray, notInArray, ne, sql } from "drizzle-orm";
+import { inspectionScheduleBatchWorkflow } from "@/config/workflows/inspectionScheduleBatchWorkflow";
 
 export interface RoutineCandidateFacility {
   facilityId: string;
@@ -245,7 +245,8 @@ export async function getRoutineInspectionCandidates(
 
 /**
  * Creates or updates a routine inspection batch, upserts routine schedule rows,
- * and syncs routine inspection team assignments.
+ * syncs routine inspection team assignments, and rolls batch workflow back to
+ * DDD_SCHEDULE_ROUTING when an existing batch is modified.
  */
 export async function processRoutineInspectionBatch({
   batchId,
@@ -262,6 +263,8 @@ export async function processRoutineInspectionBatch({
   const safeActiveScheduleIds = Array.isArray(activeScheduleIds)
     ? activeScheduleIds
     : [];
+
+  const dddStep = inspectionScheduleBatchWorkflow.steps.DDD_SCHEDULE_ROUTING;
 
   const allScheduledDates = safeUpdates
     .map((u) => u.scheduledDate)
@@ -280,6 +283,9 @@ export async function processRoutineInspectionBatch({
           allScheduledDates[0]
         )
       : endDate;
+
+  let resolvedStatus: string = dddStep.statusLabel;
+  let resolvedCurrentPoint: string = dddStep.currentPoint;
 
   // 1. Resolve or create schedule_batches_routine container
   if (!targetBatchId) {
@@ -326,31 +332,32 @@ export async function processRoutineInspectionBatch({
           title: `Routine GMP Inspection Schedule (${calculatedStartDate} to ${calculatedEndDate})`,
           startDate: calculatedStartDate,
           endDate: calculatedEndDate,
-          status: "PENDING_RECOMMENDATION",
-          currentPoint: "Divisional Deputy Director IRSD Routing",
-          history: remarks
-            ? [
-                {
-                  action: "BATCH_CREATED",
-                  actorId: userId,
-                  remarks,
-                  timestamp: now.toISOString(),
-                },
-              ]
-            : [],
+          status: dddStep.statusLabel,
+          currentPoint: dddStep.currentPoint,
+          history: [
+            {
+              action: "BATCH_CREATED",
+              actorId: userId,
+              toStatus: dddStep.statusLabel,
+              toPoint: dddStep.currentPoint,
+              remarks: remarks?.trim() || "Created routine inspection batch.",
+              timestamp: now.toISOString(),
+            },
+          ],
         })
-        .returning({ id: scheduleBatchesRoutine.id });
+        .returning({
+          id: scheduleBatchesRoutine.id,
+          status: scheduleBatchesRoutine.status,
+          currentPoint: scheduleBatchesRoutine.currentPoint,
+        });
 
       targetBatchId = createdBatch.id;
+      resolvedStatus = createdBatch.status;
+      resolvedCurrentPoint = createdBatch.currentPoint;
     }
-  } else {
-    await db
-      .update(scheduleBatchesRoutine)
-      .set({ updatedAt: now })
-      .where(eq(scheduleBatchesRoutine.id, targetBatchId));
   }
 
-  // 2. Transactional upsert of schedules + team assignments + batch unlinking
+  // 2. Transactional upsert of schedules + team assignments + batch unlinking + workflow rollback
   const savedScheduleIds = await db.transaction(async (tx) => {
     const keptIds: string[] = [];
 
@@ -487,12 +494,64 @@ export async function processRoutineInspectionBatch({
         })
         .where(and(...unlinkFilters));
 
+      const [existingBatch] = await tx
+        .select({
+          status: scheduleBatchesRoutine.status,
+          currentPoint: scheduleBatchesRoutine.currentPoint,
+          history: scheduleBatchesRoutine.history,
+        })
+        .from(scheduleBatchesRoutine)
+        .where(eq(scheduleBatchesRoutine.id, targetBatchId))
+        .limit(1);
+
+      const prevHistory = Array.isArray(existingBatch?.history)
+        ? (existingBatch.history as any[])
+        : [];
+
+      const shouldRollback =
+        existingBatch &&
+        (existingBatch.currentPoint !== dddStep.currentPoint ||
+          existingBatch.status ===
+            inspectionScheduleBatchWorkflow.statuses.REWORK_REQUIRED ||
+          existingBatch.status ===
+            inspectionScheduleBatchWorkflow.statuses.INSPECTION_SCHEDULED ||
+          existingBatch.status ===
+            inspectionScheduleBatchWorkflow.statuses.APPROVED);
+
+      resolvedStatus = dddStep.statusLabel;
+      resolvedCurrentPoint = dddStep.currentPoint;
+
+      const historyEntry = shouldRollback
+        ? {
+            action: "BATCH_UPDATED_ROLLED_BACK",
+            actorId: userId,
+            fromStatus: existingBatch.status,
+            fromPoint: existingBatch.currentPoint,
+            toStatus: dddStep.statusLabel,
+            toPoint: dddStep.currentPoint,
+            remarks:
+              remarks?.trim() ||
+              "Batch modified and saved; rolled back to Divisional Deputy Director IRSD Routing for re-recommendation.",
+            timestamp: now.toISOString(),
+          }
+        : {
+            action: "BATCH_UPDATED",
+            actorId: userId,
+            toStatus: dddStep.statusLabel,
+            toPoint: dddStep.currentPoint,
+            remarks: remarks?.trim() || "Batch schedule and assignments updated.",
+            timestamp: now.toISOString(),
+          };
+
       await tx
         .update(scheduleBatchesRoutine)
         .set({
           startDate: calculatedStartDate,
           endDate: calculatedEndDate,
           title: `Routine GMP Inspection Schedule (${calculatedStartDate} to ${calculatedEndDate})`,
+          status: dddStep.statusLabel,
+          currentPoint: dddStep.currentPoint,
+          history: [...prevHistory, historyEntry],
           updatedAt: now,
         })
         .where(eq(scheduleBatchesRoutine.id, targetBatchId));
@@ -507,5 +566,7 @@ export async function processRoutineInspectionBatch({
     scheduleIds: savedScheduleIds,
     startDate: calculatedStartDate,
     endDate: calculatedEndDate,
+    status: resolvedStatus,
+    currentPoint: resolvedCurrentPoint,
   };
 }
