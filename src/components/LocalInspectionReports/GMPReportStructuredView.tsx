@@ -5,7 +5,14 @@ import React, { useEffect, useRef, useState, useCallback } from "react";
 
 interface CustomSectionRow {
   id: string;
-  anchor: "general" | "references" | "introduction" | "personnel" | "qsit" | "deficiencies" | "conclusion";
+  anchor:
+    | "general"
+    | "references"
+    | "introduction"
+    | "personnel"
+    | "qsit"
+    | "deficiencies"
+    | "conclusion";
   leftHtml: string;
   rightHtml: string;
 }
@@ -37,7 +44,9 @@ const DEFAULT_REFERENCES = [
 ];
 
 const parseList = (val: any): string[] => {
-  if (Array.isArray(val)) return val.filter((v) => typeof v === "string" && v.trim().length > 0);
+  if (Array.isArray(val)) {
+    return val.filter((v) => typeof v === "string" && v.trim().length > 0);
+  }
   if (typeof val === "string" && val.trim()) {
     return val
       .split(",")
@@ -56,7 +65,7 @@ const escapeHtml = (str: string): string =>
 
 const plainTextToHtml = (text: string): string => {
   const clean = (text || "").trim();
-  if (!clean) return "<p></p>";
+  if (!clean) return "<p><br></p>";
   return clean
     .split(/\n{2,}/)
     .map((para) => `<p>${escapeHtml(para).replace(/\n/g, "<br/>")}</p>`)
@@ -87,7 +96,9 @@ function EditableNarrativeBlock({
   const effectiveHtml =
     typeof htmlValue === "string" && htmlValue.trim().length > 0
       ? htmlValue
-      : plainTextToHtml(fallbackText);
+      : fallbackText
+      ? plainTextToHtml(fallbackText)
+      : "<p><br></p>";
 
   const syncTableSelection = useCallback(() => {
     const editorEl = editorRef.current;
@@ -322,120 +333,37 @@ function EditableNarrativeBlock({
       {isFocused && (
         <div
           onMouseDown={(e) => e.preventDefault()}
-          className="flex flex-wrap items-center gap-1 bg-slate-100 border border-slate-300 rounded px-2 py-1 text-[10px] font-sans text-slate-800 select-none"
+          className="print:hidden flex flex-wrap items-center gap-1 bg-slate-100 border border-slate-300 rounded px-2 py-1 text-[10px] font-sans text-slate-800 select-none"
         >
-          <button
-            type="button"
-            onClick={() => runCommand("bold")}
-            className="px-1.5 py-0.5 rounded hover:bg-slate-200 font-bold cursor-pointer"
-            title="Bold"
-          >
-            B
-          </button>
-          <button
-            type="button"
-            onClick={() => runCommand("italic")}
-            className="px-1.5 py-0.5 rounded hover:bg-slate-200 italic cursor-pointer"
-            title="Italic"
-          >
-            I
-          </button>
-          <button
-            type="button"
-            onClick={() => runCommand("underline")}
-            className="px-1.5 py-0.5 rounded hover:bg-slate-200 underline cursor-pointer"
-            title="Underline"
-          >
-            U
-          </button>
+          <button type="button" onClick={() => runCommand("bold")} className="px-1.5 py-0.5 rounded hover:bg-slate-200 font-bold cursor-pointer" title="Bold">B</button>
+          <button type="button" onClick={() => runCommand("italic")} className="px-1.5 py-0.5 rounded hover:bg-slate-200 italic cursor-pointer" title="Italic">I</button>
+          <button type="button" onClick={() => runCommand("underline")} className="px-1.5 py-0.5 rounded hover:bg-slate-200 underline cursor-pointer" title="Underline">U</button>
           <span className="text-slate-300 mx-0.5">|</span>
-          <button
-            type="button"
-            onClick={() => runCommand("formatBlock", "P")}
-            className="px-1.5 py-0.5 rounded hover:bg-slate-200 font-semibold cursor-pointer"
-            title="Paragraph"
-          >
-            ¶ P
-          </button>
-          <button
-            type="button"
-            onClick={() => runCommand("insertUnorderedList")}
-            className="px-1.5 py-0.5 rounded hover:bg-slate-200 cursor-pointer"
-            title="Bulleted List"
-          >
-            • List
-          </button>
-          <button
-            type="button"
-            onClick={() => runCommand("insertOrderedList")}
-            className="px-1.5 py-0.5 rounded hover:bg-slate-200 cursor-pointer"
-            title="Numbered List"
-          >
-            1. List
-          </button>
-          <button
-            type="button"
-            onClick={insertTable}
-            className="px-1.5 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-semibold cursor-pointer"
-            title="Insert Table"
-          >
-            + Table
-          </button>
+          <button type="button" onClick={() => runCommand("formatBlock", "P")} className="px-1.5 py-0.5 rounded hover:bg-slate-200 font-semibold cursor-pointer" title="Paragraph">¶ P</button>
+          <button type="button" onClick={() => runCommand("insertUnorderedList")} className="px-1.5 py-0.5 rounded hover:bg-slate-200 cursor-pointer" title="Bulleted List">• List</button>
+          <button type="button" onClick={() => runCommand("insertOrderedList")} className="px-1.5 py-0.5 rounded hover:bg-slate-200 cursor-pointer" title="Numbered List">1. List</button>
+          <button type="button" onClick={insertTable} className="px-1.5 py-0.5 rounded bg-indigo-50 hover:bg-indigo-100 text-indigo-800 border border-indigo-200 font-semibold cursor-pointer" title="Insert Table">+ Table</button>
 
           {hasTableInEditor && (
             <>
               <span className="text-slate-300 mx-0.5">|</span>
-              <button
-                type="button"
-                onClick={() => insertRowRelative("above")}
-                className="px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold cursor-pointer"
-                title="Add Row Above"
-              >
-                + Row Above
-              </button>
-              <button
-                type="button"
-                onClick={() => insertRowRelative("below")}
-                className="px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold cursor-pointer"
-                title="Add Row Below"
-              >
-                + Row Below
-              </button>
+              <button type="button" onClick={() => insertRowRelative("above")} className="px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold cursor-pointer" title="Add Row Above">+ Row Above</button>
+              <button type="button" onClick={() => insertRowRelative("below")} className="px-1.5 py-0.5 rounded bg-emerald-50 hover:bg-emerald-100 text-emerald-800 border border-emerald-200 font-semibold cursor-pointer" title="Add Row Below">+ Row Below</button>
               <span className="text-slate-300 mx-0.5">|</span>
-              <button
-                type="button"
-                onClick={() => insertColumnRelative("left")}
-                className="px-1.5 py-0.5 rounded bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-semibold cursor-pointer"
-                title="Add Column Left"
-              >
-                + Col Left
-              </button>
-              <button
-                type="button"
-                onClick={() => insertColumnRelative("right")}
-                className="px-1.5 py-0.5 rounded bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-semibold cursor-pointer"
-                title="Add Column Right"
-              >
-                + Col Right
-              </button>
+              <button type="button" onClick={() => insertColumnRelative("left")} className="px-1.5 py-0.5 rounded bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-semibold cursor-pointer" title="Add Column Left">+ Col Left</button>
+              <button type="button" onClick={() => insertColumnRelative("right")} className="px-1.5 py-0.5 rounded bg-sky-50 hover:bg-sky-100 text-sky-800 border border-sky-200 font-semibold cursor-pointer" title="Add Column Right">+ Col Right</button>
             </>
           )}
 
           <span className="text-slate-300 mx-0.5">|</span>
-          <button
-            type="button"
-            onClick={() => runCommand("removeFormat")}
-            className="px-1.5 py-0.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer"
-            title="Clear Formatting"
-          >
-            Clear
-          </button>
+          <button type="button" onClick={() => runCommand("removeFormat")} className="px-1.5 py-0.5 rounded hover:bg-slate-200 text-slate-600 cursor-pointer" title="Clear Formatting">Clear</button>
         </div>
       )}
 
       <div
         ref={editorRef}
-        contentEditable
+        tabIndex={0}
+        contentEditable={isEditable}
         suppressContentEditableWarning
         onFocus={() => {
           setIsFocused(true);
@@ -459,7 +387,7 @@ function EditableNarrativeBlock({
             onChangeHtml(editorRef.current.innerHTML);
           }
         }}
-        className={`gmp-rich-content outline-none rounded transition ${
+        className={`gmp-rich-content outline-none rounded cursor-text transition ${
           isFocused
             ? "ring-2 ring-emerald-500/50 bg-emerald-50/20 px-1.5 py-1"
             : "hover:bg-slate-50"
@@ -490,6 +418,9 @@ export default function GMPReportStructuredView({
   isEditable = true,
 }: GMPReportStructuredViewProps) {
   const data = checklistSnapshot || {};
+  const dataRef = useRef(data);
+  dataRef.current = data;
+
   const effectiveDocNo = docNumber || data.report_doc_number || `OKL-LA-PRI-01-2026`;
   const auditDate = data.inspection_dates || "Inspection Dates Pending";
   const siteName = data.inspected_site_name || companyName || "Registered Establishment";
@@ -511,48 +442,76 @@ export default function GMPReportStructuredView({
       ? data.references
       : DEFAULT_REFERENCES;
 
-  const updateField = (key: string, value: any) => {
-    if (!onUpdateSnapshot) return;
-    onUpdateSnapshot({
-      ...data,
-      [key]: value,
-    });
-  };
+  const updateField = useCallback(
+    (key: string, value: any) => {
+      if (!onUpdateSnapshot) return;
+      const nextData = {
+        ...(dataRef.current || {}),
+        [key]: value,
+      };
+      dataRef.current = nextData;
+      onUpdateSnapshot(nextData);
+    },
+    [onUpdateSnapshot]
+  );
 
   const insertBlankTwoColumnRowAbove = (anchor: CustomSectionRow["anchor"]) => {
     if (!isEditable || !onUpdateSnapshot) return;
+    const currentData = dataRef.current || {};
+    const currentRows: CustomSectionRow[] = Array.isArray(currentData.custom_sections)
+      ? currentData.custom_sections
+      : [];
+
     const newRow: CustomSectionRow = {
       id: `sec-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
       anchor,
-      leftHtml: "<p></p>",
-      rightHtml: "<p></p>",
+      leftHtml: "<p><br></p>",
+      rightHtml: "<p><br></p>",
     };
-    onUpdateSnapshot({
-      ...data,
-      custom_sections: [...customSections, newRow],
-    });
+
+    const nextData = {
+      ...currentData,
+      custom_sections: [...currentRows, newRow],
+    };
+    dataRef.current = nextData;
+    onUpdateSnapshot(nextData);
   };
 
-  const updateCustomSectionRow = (
-    id: string,
-    side: "leftHtml" | "rightHtml",
-    html: string
-  ) => {
-    if (!onUpdateSnapshot) return;
-    onUpdateSnapshot({
-      ...data,
-      custom_sections: customSections.map((row) =>
+  const updateCustomSectionRow = useCallback(
+    (id: string, side: "leftHtml" | "rightHtml", html: string) => {
+      if (!onUpdateSnapshot) return;
+      const currentData = dataRef.current || {};
+      const currentRows: CustomSectionRow[] = Array.isArray(currentData.custom_sections)
+        ? currentData.custom_sections
+        : [];
+
+      const nextRows = currentRows.map((row) =>
         row.id === id ? { ...row, [side]: html } : row
-      ),
-    });
-  };
+      );
+
+      const nextData = {
+        ...currentData,
+        custom_sections: nextRows,
+      };
+      dataRef.current = nextData;
+      onUpdateSnapshot(nextData);
+    },
+    [onUpdateSnapshot]
+  );
 
   const removeCustomSectionRow = (id: string) => {
     if (!isEditable || !onUpdateSnapshot) return;
-    onUpdateSnapshot({
-      ...data,
-      custom_sections: customSections.filter((row) => row.id !== id),
-    });
+    const currentData = dataRef.current || {};
+    const currentRows: CustomSectionRow[] = Array.isArray(currentData.custom_sections)
+      ? currentData.custom_sections
+      : [];
+
+    const nextData = {
+      ...currentData,
+      custom_sections: currentRows.filter((row) => row.id !== id),
+    };
+    dataRef.current = nextData;
+    onUpdateSnapshot(nextData);
   };
 
   const renderCustomRowsForAnchor = (anchor: CustomSectionRow["anchor"]) => {
@@ -562,11 +521,8 @@ export default function GMPReportStructuredView({
     return (
       <div className="space-y-2 my-2">
         {matching.map((row) => (
-          <div
-            key={row.id}
-            className="grid grid-cols-2 border border-black bg-white relative group"
-          >
-            <div className="border-r border-black p-2.5 min-h-[56px]">
+          <div key={row.id} className="grid grid-cols-2 border border-black bg-white relative group">
+            <div className="border-r border-black p-2.5 min-h-[56px] cursor-text">
               <EditableNarrativeBlock
                 htmlValue={row.leftHtml}
                 fallbackText=""
@@ -574,7 +530,7 @@ export default function GMPReportStructuredView({
                 onChangeHtml={(html) => updateCustomSectionRow(row.id, "leftHtml", html)}
               />
             </div>
-            <div className="p-2.5 min-h-[56px] relative">
+            <div className="p-2.5 min-h-[56px] relative cursor-text">
               <EditableNarrativeBlock
                 htmlValue={row.rightHtml}
                 fallbackText=""
@@ -585,7 +541,7 @@ export default function GMPReportStructuredView({
                 <button
                   type="button"
                   onClick={() => removeCustomSectionRow(row.id)}
-                  className="mt-1 text-[10px] text-rose-700 hover:underline font-semibold cursor-pointer"
+                  className="print:hidden mt-1 text-[10px] text-rose-700 hover:underline font-semibold cursor-pointer"
                   title="Remove custom row"
                 >
                   Remove Row
@@ -598,17 +554,14 @@ export default function GMPReportStructuredView({
     );
   };
 
-  const renderSectionHeader = (
-    title: string,
-    anchor: CustomSectionRow["anchor"]
-  ) => (
+  const renderSectionHeader = (title: string, anchor: CustomSectionRow["anchor"]) => (
     <div className="flex items-center justify-between bg-slate-200 border border-black px-2 py-1.5">
       <h3 className="font-bold uppercase text-slate-900">{title}</h3>
       {isEditable && (
         <button
           type="button"
           onClick={() => insertBlankTwoColumnRowAbove(anchor)}
-          className="text-[10px] font-sans font-semibold bg-white hover:bg-emerald-50 text-emerald-900 border border-slate-400 px-2 py-0.5 rounded cursor-pointer"
+          className="print:hidden text-[10px] font-sans font-semibold bg-white hover:bg-emerald-50 text-emerald-900 border border-slate-400 px-2 py-0.5 rounded cursor-pointer"
           title="Insert a blank 2-column row above this section"
         >
           + Blank Row Above
@@ -620,7 +573,6 @@ export default function GMPReportStructuredView({
   const leadInspectorName = data.lead_inspector?.trim();
   const coInspectorsList = parseList(data.co_inspectors);
   const traineesList = parseList(data.trainees || data.trainee_inspectors);
-
   const userSignaturesMap = data.user_signatures || data.signatures || {};
 
   const signatureCards: Array<{ name: string; role: string; signatureUrl?: string }> = [];
@@ -647,48 +599,15 @@ export default function GMPReportStructuredView({
     });
   });
 
-  const dddCardName = "pharm. (mrs.) uba florence";
-  const dddSigned = isCardSigned(signedInspectors, dddCardName);
-
   const observations = Array.isArray(data.observations) ? data.observations : [];
 
   const qsitRows = [
-    {
-      label: "1. Pharmaceutical Quality System (PQS)",
-      textKey: "pqs_notes",
-      htmlKey: "pqs_notes_html",
-      fallback: "Compliant baseline parameters observed.",
-    },
-    {
-      label: "2. Personnel & Training",
-      textKey: "personnel_notes",
-      htmlKey: "personnel_notes_html",
-      fallback: "Staff qualifications verified.",
-    },
-    {
-      label: "3. Premises & Equipment",
-      textKey: "premises_equipment_notes",
-      htmlKey: "premises_equipment_notes_html",
-      fallback: "Facility layouts and HVAC systems checked.",
-    },
-    {
-      label: "4. Qualification & Validation",
-      textKey: "qualification_validation_notes",
-      htmlKey: "qualification_validation_notes_html",
-      fallback: "Protocols and validation status reviewed.",
-    },
-    {
-      label: "5. Material Management",
-      textKey: "material_management_notes",
-      htmlKey: "material_management_notes_html",
-      fallback: "Warehouse and storage controls satisfactory.",
-    },
-    {
-      label: "6. Laboratory Control / QC",
-      textKey: "laboratory_control_notes",
-      htmlKey: "laboratory_control_notes_html",
-      fallback: "QC instrumentation and testing records verified.",
-    },
+    { label: "1. Pharmaceutical Quality System (PQS)", textKey: "pqs_notes", htmlKey: "pqs_notes_html", fallback: "Compliant baseline parameters observed." },
+    { label: "2. Personnel & Training", textKey: "personnel_notes", htmlKey: "personnel_notes_html", fallback: "Staff qualifications verified." },
+    { label: "3. Premises & Equipment", textKey: "premises_equipment_notes", htmlKey: "premises_equipment_notes_html", fallback: "Facility layouts and HVAC systems checked." },
+    { label: "4. Qualification & Validation", textKey: "qualification_validation_notes", htmlKey: "qualification_validation_notes_html", fallback: "Protocols and validation status reviewed." },
+    { label: "5. Material Management", textKey: "material_management_notes", htmlKey: "material_management_notes_html", fallback: "Warehouse and storage controls satisfactory." },
+    { label: "6. Laboratory Control / QC", textKey: "laboratory_control_notes", htmlKey: "laboratory_control_notes_html", fallback: "QC instrumentation and testing records verified." },
   ];
 
   const defaultConclusionText =
@@ -697,7 +616,10 @@ export default function GMPReportStructuredView({
   const introductionValue = data.introduction_notes || data.vicinity_assessment || "";
 
   return (
-    <div className="bg-white p-8 max-w-4xl mx-auto border border-slate-300 shadow-sm font-sans text-xs text-slate-900 leading-normal">
+    <div
+      id="gmp-structured-report-print"
+      className="bg-white p-8 max-w-4xl mx-auto border border-slate-300 shadow-sm font-sans text-xs text-slate-900 leading-normal"
+    >
       <style>{`
         .gmp-rich-content p { margin: 0 0 0.45rem 0; }
         .gmp-rich-content p:last-child { margin-bottom: 0; }
@@ -705,12 +627,15 @@ export default function GMPReportStructuredView({
         .gmp-rich-content ol { list-style-type: decimal; padding-left: 1.25rem; margin: 0.35rem 0; }
         .gmp-rich-content table { width: 100%; border-collapse: collapse; margin: 0.5rem 0; }
         .gmp-rich-content th, .gmp-rich-content td { border: 1px solid #475569; padding: 0.35rem 0.5rem; }
+        @media print {
+          .print\\:hidden { display: none !important; }
+        }
       `}</style>
 
       {/* Top Header Metadata Banner */}
       <div className="flex justify-between border-b border-black pb-2 mb-4 font-semibold text-[10px] text-slate-600">
         <span>Annexure - 2 | SOP Ref. No. DER-800-03</span>
-        <span>Title of Annexure: DER Pharmaceutical GMP Inspection Report Format</span>
+        <span>Title of Annexure: VMAP Pharmaceutical GMP Inspection Report Format</span>
       </div>
 
       {/* NAFDAC Header Block */}
@@ -739,15 +664,9 @@ export default function GMPReportStructuredView({
       {/* Distribution & Metadata Box */}
       <div className="grid grid-cols-2 border border-black p-3 mb-6 bg-slate-50/50 text-[11px]">
         <div>
-          <p>
-            <span className="font-bold">Report Doc. No:</span> {effectiveDocNo}
-          </p>
-          <p>
-            <span className="font-bold">Audit Date:</span> {auditDate}
-          </p>
-          <p>
-            <span className="font-bold">Application ID:</span> #{applicationId}
-          </p>
+          <p><span className="font-bold">Report Doc. No:</span> {effectiveDocNo}</p>
+          <p><span className="font-bold">Audit Date:</span> {auditDate}</p>
+          <p><span className="font-bold">Application ID:</span> #{applicationId}</p>
           {data.latitude && data.longitude && (
             <p className="mt-1 font-mono text-[10px] text-slate-600">
               <span className="font-bold">GPS:</span> {data.latitude}, {data.longitude}
@@ -759,7 +678,7 @@ export default function GMPReportStructuredView({
           <ul className="list-disc list-inside text-slate-700">
             <li>Director (DER) / Director (VMAP)</li>
             <li>Director (State Zonal Office)</li>
-            <li>Company's Copy & File</li>
+            <li>Company&apos;s Copy &amp; File</li>
           </ul>
         </div>
       </div>
@@ -769,37 +688,18 @@ export default function GMPReportStructuredView({
         {renderCustomRowsForAnchor("general")}
         {renderSectionHeader("1. General Information & Inspection Scope", "general")}
         <div className="border border-black p-3 space-y-2.5">
-          <p>
-            <span className="font-bold">Inspected Site Address:</span> {facilityAddress}
-          </p>
-          <p>
-            <span className="font-bold">Type of Inspection:</span>{" "}
-            {data.type_of_inspection || "Pre-Registration Inspection (PRI)"}
-          </p>
+          <p><span className="font-bold">Inspected Site Address:</span> {facilityAddress}</p>
+          <p><span className="font-bold">Type of Inspection:</span> {data.type_of_inspection || "Pre-Registration Inspection (PRI)"}</p>
 
           <div>
             <p className="font-bold">Inspection Team Members:</p>
             <ul className="list-disc list-inside pl-2 text-slate-700">
-              <li>
-                Lead Inspector:{" "}
-                <span className="font-semibold text-black">{leadInspectorName || "Unassigned"}</span>
-              </li>
-              <li>
-                Co-Inspectors:{" "}
-                <span className="font-semibold text-black">
-                  {coInspectorsList.length > 0 ? coInspectorsList.join(", ") : "None"}
-                </span>
-              </li>
-              <li>
-                Trainee Inspectors:{" "}
-                <span className="font-semibold text-black">
-                  {traineesList.length > 0 ? traineesList.join(", ") : "None"}
-                </span>
-              </li>
+              <li>Lead Inspector: <span className="font-semibold text-black">{leadInspectorName || "Unassigned"}</span></li>
+              <li>Co-Inspectors: <span className="font-semibold text-black">{coInspectorsList.length > 0 ? coInspectorsList.join(", ") : "None"}</span></li>
+              <li>Trainee Inspectors: <span className="font-semibold text-black">{traineesList.length > 0 ? traineesList.join(", ") : "None"}</span></li>
             </ul>
           </div>
 
-          {/* Activities Evaluated */}
           <div className="pt-1 border-t border-slate-200">
             <p className="font-bold mb-1.5">Activities Evaluated (Scope):</p>
             {activitiesCarriedOut.length > 0 ? (
@@ -828,7 +728,7 @@ export default function GMPReportStructuredView({
         </div>
       </div>
 
-      {/* References Row (Directly before Introduction) */}
+      {/* References Row */}
       <div className="mb-6 space-y-3">
         {renderCustomRowsForAnchor("references")}
         {renderSectionHeader("1A. References", "references")}
@@ -841,7 +741,7 @@ export default function GMPReportStructuredView({
         </div>
       </div>
 
-      {/* Introduction Section (Renamed from Vicinity Assessment) */}
+      {/* Introduction Section */}
       <div className="mb-6 space-y-3">
         {renderCustomRowsForAnchor("introduction")}
         {renderSectionHeader("1B. Introduction", "introduction")}
@@ -853,17 +753,19 @@ export default function GMPReportStructuredView({
             className="text-slate-700"
             onChangeHtml={(html) => {
               if (!onUpdateSnapshot) return;
-              onUpdateSnapshot({
-                ...data,
+              const nextData = {
+                ...(dataRef.current || {}),
                 introduction_notes_html: html,
                 vicinity_assessment_html: html,
-              });
+              };
+              dataRef.current = nextData;
+              onUpdateSnapshot(nextData);
             }}
           />
         </div>
       </div>
 
-      {/* Personnel Met During Inspection (Attendance) */}
+      {/* Personnel Met */}
       <div className="mb-6 space-y-3">
         {renderCustomRowsForAnchor("personnel")}
         {renderSectionHeader("2. Personnel Met During the Inspection", "personnel")}
@@ -890,24 +792,12 @@ export default function GMPReportStructuredView({
               personnelMet.map((person: any, idx: number) => (
                 <tr key={person.id || idx} className="align-top">
                   <td className="border-r border-black p-2 text-center font-semibold">{idx + 1}.</td>
-                  <td className="border-r border-black p-2 font-medium text-slate-900">
-                    {person.name || "—"}
-                  </td>
-                  <td className="border-r border-black p-2 text-slate-800">
-                    {person.designation || "—"}
-                  </td>
-                  <td className="border-r border-black p-2 text-slate-700">
-                    {person.qualification_year_institution || person.qualification || "—"}
-                  </td>
-                  <td className="border-r border-black p-2 text-slate-700">
-                    {person.years_of_experience || person.experience || "—"}
-                  </td>
-                  <td className="border-r border-black p-2 font-mono text-[10px] text-slate-700">
-                    {person.contact_phone || person.phone || "—"}
-                  </td>
-                  <td className="p-2 font-mono text-[10px] text-slate-700">
-                    {person.contact_email || person.email || "—"}
-                  </td>
+                  <td className="border-r border-black p-2 font-medium text-slate-900">{person.name || "—"}</td>
+                  <td className="border-r border-black p-2 text-slate-800">{person.designation || "—"}</td>
+                  <td className="border-r border-black p-2 text-slate-700">{person.qualification_year_institution || person.qualification || "—"}</td>
+                  <td className="border-r border-black p-2 text-slate-700">{person.years_of_experience || person.experience || "—"}</td>
+                  <td className="border-r border-black p-2 font-mono text-[10px] text-slate-700">{person.contact_phone || person.phone || "—"}</td>
+                  <td className="p-2 font-mono text-[10px] text-slate-700">{person.contact_email || person.email || "—"}</td>
                 </tr>
               ))
             )}
@@ -917,9 +807,7 @@ export default function GMPReportStructuredView({
         {data.attendance_sheet_url && (
           <div className="flex items-center justify-between border border-black bg-emerald-50/60 px-3 py-2 text-[11px]">
             <span>
-              <span className="font-bold text-emerald-950">
-                Documentary Evidence (04_Correspondence):
-              </span>{" "}
+              <span className="font-bold text-emerald-950">Documentary Evidence (04_Correspondence):</span>{" "}
               Signed Physical Attendance Sheet ({data.attendance_sheet_filename || "Attached Scan"})
             </span>
             <a
@@ -942,7 +830,7 @@ export default function GMPReportStructuredView({
           <thead>
             <tr className="bg-slate-100 border-b border-black text-left">
               <th className="border-r border-black p-2 w-1/3">Quality System Element</th>
-              <th className="p-2">Evaluator Notes & Observations</th>
+              <th className="p-2">Evaluator Notes &amp; Observations</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-black">
@@ -963,7 +851,7 @@ export default function GMPReportStructuredView({
         </table>
       </div>
 
-      {/* Deficiencies Matrix Summary & Observations */}
+      {/* Deficiencies Matrix */}
       <div className="mb-6 space-y-3">
         {renderCustomRowsForAnchor("deficiencies")}
         {renderSectionHeader("4. Deficiencies Matrix Summary & Observations", "deficiencies")}
@@ -982,7 +870,6 @@ export default function GMPReportStructuredView({
           </div>
         </div>
 
-        {/* Tabular Deficiencies Matrix */}
         <table className="w-full border-collapse border border-black text-xs">
           <thead>
             <tr className="bg-slate-100 border-b border-black text-left">
@@ -1004,10 +891,8 @@ export default function GMPReportStructuredView({
                 const sev = String(obs.severity || "OTHER").toUpperCase();
                 const textDesc = obs.text || obs.observation_text || "";
                 const picsRef = obs.pics_reference || obs.picsReference || obs.reference || "";
-                const gmp2021Ref =
-                  obs.nafdac_gmp_2021_reference || obs.nafdacGmp2021Reference || "";
-                const cgmp2021Ref =
-                  obs.nafdac_cgmp_reg_2021_reference || obs.nafdacCgmpReg2021Reference || "";
+                const gmp2021Ref = obs.nafdac_gmp_2021_reference || obs.nafdacGmp2021Reference || "";
+                const cgmp2021Ref = obs.nafdac_cgmp_reg_2021_reference || obs.nafdacCgmpReg2021Reference || "";
 
                 return (
                   <tr key={obs.id || idx} className="align-top">
@@ -1024,28 +909,16 @@ export default function GMPReportStructuredView({
                         {sev}
                       </span>
                     </td>
-                    <td className="border-r border-black p-2 text-slate-900 leading-relaxed">
-                      {textDesc}
-                    </td>
+                    <td className="border-r border-black p-2 text-slate-900 leading-relaxed">{textDesc}</td>
                     <td className="border-r border-black p-2 font-mono text-[10px] text-slate-700 bg-slate-50/50">
                       {picsRef || "PIC/S Part I / II (Standard Compliance)"}
                     </td>
                     <td className="p-2 font-mono text-[10px] text-slate-700 bg-slate-50/50 space-y-1">
                       {gmp2021Ref && (
-                        <p>
-                          <span className="font-semibold text-slate-900">
-                            GMP Guidelines (2021):
-                          </span>{" "}
-                          {gmp2021Ref}
-                        </p>
+                        <p><span className="font-semibold text-slate-900">GMP Guidelines (2021):</span> {gmp2021Ref}</p>
                       )}
                       {cgmp2021Ref && (
-                        <p>
-                          <span className="font-semibold text-slate-900">
-                            cGMP Regulations (2021):
-                          </span>{" "}
-                          {cgmp2021Ref}
-                        </p>
+                        <p><span className="font-semibold text-slate-900">cGMP Regulations (2021):</span> {cgmp2021Ref}</p>
                       )}
                       {!gmp2021Ref && !cgmp2021Ref && (
                         <span>NAFDAC GMP Guidelines / cGMP Regs 2021</span>
@@ -1059,7 +932,7 @@ export default function GMPReportStructuredView({
         </table>
       </div>
 
-      {/* Final Recommendations & Conclusion */}
+      {/* Recommendations & Conclusion */}
       <div className="mb-8 space-y-3">
         {renderCustomRowsForAnchor("conclusion")}
         {renderSectionHeader("5. Recommendations & Adjudication Stance", "conclusion")}
@@ -1080,7 +953,7 @@ export default function GMPReportStructuredView({
         </div>
       </div>
 
-      {/* Dynamic Signatures Footer Block */}
+      {/* Signatures */}
       <div className="border border-black p-4 mt-6 page-break-inside-avoid">
         <p className="font-bold uppercase mb-4 text-[11px]">Signatures and Date</p>
         <div className="grid grid-cols-2 gap-6 pt-2 items-end">
@@ -1089,11 +962,7 @@ export default function GMPReportStructuredView({
             const cardSigned = isCardSigned(signedInspectors, normalizedCardName);
 
             return (
-              <div
-                key={idx}
-                className="text-center p-2 flex flex-col justify-end"
-                data-card-name={normalizedCardName}
-              >
+              <div key={idx} className="text-center p-2 flex flex-col justify-end" data-card-name={normalizedCardName}>
                 <div className="border-b border-black pb-1 mb-1 min-h-[140px] flex items-center justify-center relative">
                   <div
                     className="signature-display-box w-full flex items-center justify-center py-2"
@@ -1101,15 +970,9 @@ export default function GMPReportStructuredView({
                     data-signed={cardSigned ? "true" : "false"}
                   >
                     {sig.signatureUrl ? (
-                      <img
-                        src={sig.signatureUrl}
-                        alt={`${sig.name} Signature`}
-                        className="max-h-36 max-w-[420px] object-contain mx-auto"
-                      />
+                      <img src={sig.signatureUrl} alt={`${sig.name} Signature`} className="max-h-36 max-w-[420px] object-contain mx-auto" />
                     ) : (
-                      <span className="font-serif text-base font-bold text-emerald-800 italic">
-                        Signed by {sig.name}
-                      </span>
+                      <span className="font-serif text-base font-bold text-emerald-800 italic">Signed by {sig.name}</span>
                     )}
                   </div>
                   <span
@@ -1125,33 +988,6 @@ export default function GMPReportStructuredView({
               </div>
             );
           })}
-
-          {/* Divisional Deputy Director Endorsement Card */}
-          {/* <div
-            className="text-center p-2 flex flex-col justify-end"
-            data-card-name={dddCardName}
-          >
-            <div className="border-b border-black pb-1 mb-1 min-h-[140px] flex items-center justify-center relative">
-              <div
-                className="signature-display-box w-full flex items-center justify-center py-2"
-                style={{ display: dddSigned ? "flex" : "none" }}
-                data-signed={dddSigned ? "true" : "false"}
-              >
-                <span className="font-serif text-base font-bold text-emerald-800 italic">
-                  Signed by Pharm. (Mrs.) Uba Florence
-                </span>
-              </div>
-              <span
-                className="text-[10px] text-slate-400 italic unsigned-placeholder"
-                style={{ display: dddSigned ? "none" : "block" }}
-              >
-                [DDD Signature Pending]
-              </span>
-            </div>
-            <p className="font-bold mt-1">Pharm. (Mrs.) Uba Florence</p>
-            <p className="text-[10px] text-slate-600">Divisional Deputy Director (VMD)</p>
-            <p className="text-[10px] text-slate-500">Date: {auditDate}</p>
-          </div> */}
         </div>
       </div>
     </div>

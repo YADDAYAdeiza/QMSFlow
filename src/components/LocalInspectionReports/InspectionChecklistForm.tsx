@@ -69,6 +69,31 @@ export const TYPICAL_DESIGNATIONS: string[] = [
   "Other (Specify)",
 ];
 
+const QUALITY_SYSTEM_DOMAINS = [
+  "General Quality System",
+  "Premises & Equipment",
+  "Personnel & Training",
+  "Pharmaceutical Quality System (PQS)",
+  "Material Management",
+  "Laboratory Controls",
+];
+
+const ROOT_CAUSE_OPTIONS = [
+  "SOP Deficit",
+  "Training Failure",
+  "Equipment Breakdown",
+  "Design Flaw",
+  "Human Error",
+  "Vendor Issue",
+  "Other",
+];
+
+const SEVERITY_RANK: Record<"critical" | "major" | "other", number> = {
+  critical: 0,
+  major: 1,
+  other: 2,
+};
+
 export interface ChecklistData {
   report_doc_number: string;
   inspection_dates: string;
@@ -141,6 +166,17 @@ interface QualitySystemConfig {
   placeholder: string;
 }
 
+interface EditableObservationDraft {
+  id: string;
+  severity: "critical" | "major" | "other";
+  system_category: string;
+  root_cause_category: string;
+  text: string;
+  pics_reference: string;
+  nafdac_gmp_2021_reference: string;
+  nafdac_cgmp_reg_2021_reference: string;
+}
+
 const Spinner = () => (
   <svg
     className="animate-spin h-3.5 w-3.5 text-current"
@@ -200,6 +236,24 @@ const normalizeSeverity = (val: any): "critical" | "major" | "other" => {
   if (s === "major") return "major";
   return "other";
 };
+
+const sortObservationsBySeverity = (obsList: Observation[]): Observation[] => {
+  return obsList
+    .map((item, index) => ({ item, index }))
+    .sort((a, b) => {
+      const rankDiff =
+        SEVERITY_RANK[normalizeSeverity(a.item.severity)] -
+        SEVERITY_RANK[normalizeSeverity(b.item.severity)];
+      return rankDiff !== 0 ? rankDiff : a.index - b.index;
+    })
+    .map(({ item }) => item);
+};
+
+const computeSeverityCounts = (obsList: Observation[]) => ({
+  critical_count: obsList.filter((o) => normalizeSeverity(o.severity) === "critical").length,
+  major_count: obsList.filter((o) => normalizeSeverity(o.severity) === "major").length,
+  other_count: obsList.filter((o) => normalizeSeverity(o.severity) === "other").length,
+});
 
 const normalizePersonnelMet = (arr: any[]): PersonnelMetEntry[] => {
   if (!Array.isArray(arr)) return [];
@@ -351,6 +405,10 @@ export default function InspectionChecklistForm({
   const [newObsRootCause, setNewObsRootCause] = useState<string>("SOP Deficit");
   const [newObsText, setNewObsText] = useState<string>("");
 
+  const [editingObsId, setEditingObsId] = useState<string | null>(null);
+  const [editObsDraft, setEditObsDraft] = useState<EditableObservationDraft | null>(null);
+  const [groupOnSave, setGroupOnSave] = useState<boolean>(true);
+
   const initialPropsSig = JSON.stringify({
     initialData: initialData ?? null,
     companyName: companyName ?? "",
@@ -398,6 +456,8 @@ export default function InspectionChecklistForm({
       lastEmittedFormSigRef.current = nextSerialized;
       skipNextOnChangeRef.current = true;
       setFormData(nextBuilt);
+      setEditingObsId(null);
+      setEditObsDraft(null);
     }
   }, [
     initialPropsSig,
@@ -613,11 +673,11 @@ export default function InspectionChecklistForm({
     if (!newObsText.trim()) return;
 
     const uniqueId = `obs-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
-    const severityUpper = String(newObsSeverity).toUpperCase();
+    const severityLower = normalizeSeverity(newObsSeverity);
 
     const newObs = {
       id: uniqueId,
-      severity: newObsSeverity,
+      severity: severityLower,
       system_category: newObsSystem,
       quality_system: newObsSystem,
       qualitySystem: newObsSystem,
@@ -627,32 +687,138 @@ export default function InspectionChecklistForm({
       rootCauseCategory: newObsRootCause || "Uncategorized",
     } as unknown as Observation;
 
-    setFormData((prev) => ({
-      ...prev,
-      observations: [...prev.observations, newObs],
-      critical_count:
-        severityUpper === "CRITICAL" ? prev.critical_count + 1 : prev.critical_count,
-      major_count: severityUpper === "MAJOR" ? prev.major_count + 1 : prev.major_count,
-      other_count:
-        severityUpper === "OTHER" || severityUpper === "MINOR"
-          ? prev.other_count + 1
-          : prev.other_count,
-    }));
+    setFormData((prev) => {
+      const rawNext = [...prev.observations, newObs];
+      const nextObs = groupOnSave ? sortObservationsBySeverity(rawNext) : rawNext;
+      return {
+        ...prev,
+        observations: nextObs,
+        ...computeSeverityCounts(nextObs),
+      };
+    });
 
     setNewObsText("");
     setNewObsRootCause("SOP Deficit");
   };
 
-  const removeObservation = (id: string, severity: "critical" | "major" | "other") => {
+  const startEditingObservation = (obs: any) => {
     if (isReadOnly) return;
-    setFormData((prev) => ({
-      ...prev,
-      observations: prev.observations.filter((o) => o.id !== id),
-      critical_count:
-        severity === "critical" ? Math.max(0, prev.critical_count - 1) : prev.critical_count,
-      major_count: severity === "major" ? Math.max(0, prev.major_count - 1) : prev.major_count,
-      other_count: severity === "other" ? Math.max(0, prev.other_count - 1) : prev.other_count,
-    }));
+    setEditingObsId(obs.id);
+    setEditObsDraft({
+      id: obs.id,
+      severity: normalizeSeverity(obs.severity),
+      system_category:
+        obs.quality_system ||
+        obs.qualitySystem ||
+        obs.system_category ||
+        "General Quality System",
+      root_cause_category:
+        obs.root_cause_category || obs.rootCauseCategory || "SOP Deficit",
+      text: obs.text || obs.observation_text || "",
+      pics_reference: obs.pics_reference || obs.picsReference || obs.reference || "",
+      nafdac_gmp_2021_reference:
+        obs.nafdac_gmp_2021_reference || obs.nafdacGmp2021Reference || "",
+      nafdac_cgmp_reg_2021_reference:
+        obs.nafdac_cgmp_reg_2021_reference || obs.nafdacCgmpReg2021Reference || "",
+    });
+  };
+
+  const cancelEditingObservation = () => {
+    setEditingObsId(null);
+    setEditObsDraft(null);
+  };
+
+  const saveEditedObservation = () => {
+    if (isReadOnly || !editingObsId || !editObsDraft) return;
+    const trimmedText = editObsDraft.text.trim();
+    if (!trimmedText) return;
+
+    setFormData((prev) => {
+      const updated = prev.observations.map((item: any) => {
+        if (item.id !== editingObsId) return item;
+        return {
+          ...item,
+          severity: editObsDraft.severity,
+          system_category: editObsDraft.system_category,
+          quality_system: editObsDraft.system_category,
+          qualitySystem: editObsDraft.system_category,
+          root_cause_category: editObsDraft.root_cause_category,
+          rootCauseCategory: editObsDraft.root_cause_category,
+          text: trimmedText,
+          observation_text: trimmedText,
+          pics_reference: editObsDraft.pics_reference.trim(),
+          nafdac_gmp_2021_reference: editObsDraft.nafdac_gmp_2021_reference.trim(),
+          nafdac_cgmp_reg_2021_reference: editObsDraft.nafdac_cgmp_reg_2021_reference.trim(),
+        };
+      });
+
+      const nextObs = groupOnSave ? sortObservationsBySeverity(updated) : updated;
+      return {
+        ...prev,
+        observations: nextObs,
+        ...computeSeverityCounts(nextObs),
+      };
+    });
+
+    setEditingObsId(null);
+    setEditObsDraft(null);
+  };
+
+  const moveObservation = (index: number, direction: "up" | "down") => {
+    if (isReadOnly) return;
+    const targetIndex = direction === "up" ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= formData.observations.length) return;
+
+    setGroupOnSave(false);
+    setFormData((prev) => {
+      const nextObs = [...prev.observations];
+      const [moved] = nextObs.splice(index, 1);
+      nextObs.splice(targetIndex, 0, moved);
+      return {
+        ...prev,
+        observations: nextObs,
+      };
+    });
+  };
+
+  const handleGroupObservationsNow = () => {
+    if (isReadOnly) return;
+    setGroupOnSave(true);
+    setFormData((prev) => {
+      const nextObs = sortObservationsBySeverity(prev.observations);
+      return {
+        ...prev,
+        observations: nextObs,
+        ...computeSeverityCounts(nextObs),
+      };
+    });
+  };
+
+  const removeObservation = (id: string, _severity: "critical" | "major" | "other") => {
+    if (isReadOnly) return;
+    if (editingObsId === id) {
+      setEditingObsId(null);
+      setEditObsDraft(null);
+    }
+    setFormData((prev) => {
+      const nextObs = prev.observations.filter((o) => o.id !== id);
+      return {
+        ...prev,
+        observations: nextObs,
+        ...computeSeverityCounts(nextObs),
+      };
+    });
+  };
+
+  const buildPayloadForSave = (source: ChecklistData): ChecklistData => {
+    const nextObs = groupOnSave
+      ? sortObservationsBySeverity(source.observations)
+      : source.observations;
+    return {
+      ...source,
+      observations: nextObs,
+      ...computeSeverityCounts(nextObs),
+    };
   };
 
   const handleAiEnhance = async () => {
@@ -672,17 +838,8 @@ export default function InspectionChecklistForm({
           : undefined;
 
         setFormData((prev) => {
-          const nextObservations = normalizedAiObs ?? prev.observations;
-          const critical_count = nextObservations.filter(
-            (o) => o.severity === "critical"
-          ).length;
-          const major_count = nextObservations.filter(
-            (o) => o.severity === "major"
-          ).length;
-          const other_count = nextObservations.filter(
-            (o) => o.severity === "other"
-          ).length;
-
+          const rawObs = normalizedAiObs ?? prev.observations;
+          const nextObservations = groupOnSave ? sortObservationsBySeverity(rawObs) : rawObs;
           return {
             ...prev,
             ...data.enhancedFields,
@@ -691,11 +848,11 @@ export default function InspectionChecklistForm({
             attendance_sheet_filename: prev.attendance_sheet_filename,
             signed_inspectors: prev.signed_inspectors,
             observations: nextObservations,
-            critical_count,
-            major_count,
-            other_count,
+            ...computeSeverityCounts(nextObservations),
           };
         });
+        setEditingObsId(null);
+        setEditObsDraft(null);
         alert(
           "AI successfully fleshed out and professionalized the report notes with PIC/S & NAFDAC references! You can now review and make any final edits."
         );
@@ -711,9 +868,11 @@ export default function InspectionChecklistForm({
 
   const handleDraftSubmit = async () => {
     if (!onSaveDraft || isSavingDraft || isCompiling) return;
+    const payload = buildPayloadForSave(formData);
+    setFormData(payload);
     try {
       setIsSavingDraft(true);
-      await onSaveDraft(formData);
+      await onSaveDraft(payload);
     } finally {
       setIsSavingDraft(false);
     }
@@ -721,9 +880,11 @@ export default function InspectionChecklistForm({
 
   const handleFinalSubmit = async () => {
     if (!onSave || isCompiling || isSavingDraft) return;
+    const payload = buildPayloadForSave(formData);
+    setFormData(payload);
     try {
       setIsCompiling(true);
-      await onSave(formData);
+      await onSave(payload);
     } finally {
       setIsCompiling(false);
     }
@@ -1562,14 +1723,11 @@ export default function InspectionChecklistForm({
                     onChange={(e) => setNewObsSystem(e.target.value)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
                   >
-                    <option value="General Quality System">General Quality System</option>
-                    <option value="Premises & Equipment">Premises & Equipment</option>
-                    <option value="Personnel & Training">Personnel & Training</option>
-                    <option value="Pharmaceutical Quality System (PQS)">
-                      Pharmaceutical Quality System (PQS)
-                    </option>
-                    <option value="Material Management">Material Management</option>
-                    <option value="Laboratory Controls">Laboratory Controls</option>
+                    {QUALITY_SYSTEM_DOMAINS.map((domain) => (
+                      <option key={domain} value={domain}>
+                        {domain}
+                      </option>
+                    ))}
                   </select>
                 </div>
 
@@ -1595,13 +1753,11 @@ export default function InspectionChecklistForm({
                     onChange={(e) => setNewObsRootCause(e.target.value)}
                     className="w-full bg-slate-900 border border-slate-700 rounded px-2.5 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
                   >
-                    <option value="SOP Deficit">SOP Deficit</option>
-                    <option value="Training Failure">Training Failure</option>
-                    <option value="Equipment Breakdown">Equipment Breakdown</option>
-                    <option value="Design Flaw">Design Flaw</option>
-                    <option value="Human Error">Human Error</option>
-                    <option value="Vendor Issue">Vendor Issue</option>
-                    <option value="Other">Other</option>
+                    {ROOT_CAUSE_OPTIONS.map((rc) => (
+                      <option key={rc} value={rc}>
+                        {rc}
+                      </option>
+                    ))}
                   </select>
                 </div>
               </div>
@@ -1623,7 +1779,7 @@ export default function InspectionChecklistForm({
                 <button
                   type="button"
                   onClick={addObservation}
-                  className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium px-4 py-1.5 rounded transition-colors shadow-sm"
+                  className="bg-blue-600 hover:bg-blue-500 text-white text-xs font-medium px-4 py-1.5 rounded transition-colors shadow-sm cursor-pointer"
                 >
                   + Append Observation
                 </button>
@@ -1632,9 +1788,32 @@ export default function InspectionChecklistForm({
           )}
 
           <div className="bg-slate-800/40 border border-slate-700/60 p-4 rounded-lg space-y-3">
-            <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
-              Recorded Audit Findings ({formData.observations.length})
-            </h3>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="text-xs font-semibold text-slate-300 uppercase tracking-wider">
+                Recorded Audit Findings ({formData.observations.length})
+              </h3>
+              {!isReadOnly && formData.observations.length > 1 && (
+                <div className="flex flex-wrap items-center gap-3">
+                  <label className="inline-flex items-center gap-1.5 text-[11px] text-slate-300 cursor-pointer select-none">
+                    <input
+                      type="checkbox"
+                      checked={groupOnSave}
+                      onChange={(e) => setGroupOnSave(e.target.checked)}
+                      className="rounded border-slate-600 bg-slate-900 text-blue-500 cursor-pointer"
+                    />
+                    <span>Group by severity on save</span>
+                  </label>
+                  <button
+                    type="button"
+                    onClick={handleGroupObservationsNow}
+                    className="px-2.5 py-1 rounded bg-slate-900 hover:bg-slate-700 border border-slate-600 text-[11px] text-emerald-300 font-medium cursor-pointer"
+                    title="Agglomerate Critical, Major, and Other findings together"
+                  >
+                    Group Now
+                  </button>
+                </div>
+              )}
+            </div>
 
             {formData.observations.length === 0 ? (
               <p className="text-xs text-slate-500 italic py-2">
@@ -1642,7 +1821,7 @@ export default function InspectionChecklistForm({
               </p>
             ) : (
               <div className="space-y-2">
-                {formData.observations.map((obs: any) => {
+                {formData.observations.map((obs: any, idx: number) => {
                   const sev = String(obs.severity || "OTHER").toLowerCase();
                   const sys =
                     obs.quality_system ||
@@ -1656,63 +1835,287 @@ export default function InspectionChecklistForm({
                   const cgmp2021Ref =
                     obs.nafdac_cgmp_reg_2021_reference || obs.nafdacCgmpReg2021Reference;
 
+                  const isEditing = !isReadOnly && editingObsId === obs.id && editObsDraft;
+
                   return (
                     <div
                       key={obs.id}
-                      className="bg-slate-900 border border-slate-800 p-3 rounded-md flex justify-between items-start gap-3"
+                      className={`bg-slate-900 border p-3 rounded-md transition ${
+                        isEditing
+                          ? "border-blue-500/70 ring-1 ring-blue-500/40"
+                          : "border-slate-800 hover:border-slate-700"
+                      }`}
                     >
-                      <div className="space-y-1.5">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <span
-                            className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded border ${
-                              sev === "critical"
-                                ? "bg-rose-950/60 border-rose-500/40 text-rose-400"
-                                : sev === "major"
-                                ? "bg-amber-950/60 border-amber-500/40 text-amber-400"
-                                : "bg-slate-800 border-slate-700 text-slate-300"
+                      {isEditing ? (
+                        <div className="space-y-3">
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                            <div>
+                              <label className="block text-[10px] text-slate-400 mb-1">
+                                Quality System Domain
+                              </label>
+                              <select
+                                value={editObsDraft.system_category}
+                                onChange={(e) =>
+                                  setEditObsDraft((prev) =>
+                                    prev ? { ...prev, system_category: e.target.value } : prev
+                                  )
+                                }
+                                className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
+                              >
+                                {!QUALITY_SYSTEM_DOMAINS.includes(
+                                  editObsDraft.system_category
+                                ) && (
+                                  <option value={editObsDraft.system_category}>
+                                    {editObsDraft.system_category}
+                                  </option>
+                                )}
+                                {QUALITY_SYSTEM_DOMAINS.map((domain) => (
+                                  <option key={domain} value={domain}>
+                                    {domain}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+
+                            <div>
+                              <label className="block text-[10px] text-slate-400 mb-1">
+                                Severity
+                              </label>
+                              <select
+                                value={editObsDraft.severity}
+                                onChange={(e) =>
+                                  setEditObsDraft((prev) =>
+                                    prev
+                                      ? {
+                                          ...prev,
+                                          severity: normalizeSeverity(e.target.value),
+                                        }
+                                      : prev
+                                  )
+                                }
+                                className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
+                              >
+                                <option value="critical">CRITICAL</option>
+                                <option value="major">MAJOR</option>
+                                <option value="other">OTHER</option>
+                              </select>
+                            </div>
+
+                            <div>
+                              <label className="block text-[10px] text-slate-400 mb-1">
+                                Root Cause Category
+                              </label>
+                              <select
+                                value={editObsDraft.root_cause_category}
+                                onChange={(e) =>
+                                  setEditObsDraft((prev) =>
+                                    prev
+                                      ? { ...prev, root_cause_category: e.target.value }
+                                      : prev
+                                  )
+                                }
+                                className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1.5 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
+                              >
+                                {!ROOT_CAUSE_OPTIONS.includes(
+                                  editObsDraft.root_cause_category
+                                ) && (
+                                  <option value={editObsDraft.root_cause_category}>
+                                    {editObsDraft.root_cause_category}
+                                  </option>
+                                )}
+                                {ROOT_CAUSE_OPTIONS.map((rc) => (
+                                  <option key={rc} value={rc}>
+                                    {rc}
+                                  </option>
+                                ))}
+                              </select>
+                            </div>
+                          </div>
+
+                          <div>
+                            <label className="block text-[10px] text-slate-400 mb-1">
+                              Deficit Description
+                            </label>
+                            <textarea
+                              rows={3}
+                              value={editObsDraft.text}
+                              onChange={(e) =>
+                                setEditObsDraft((prev) =>
+                                  prev ? { ...prev, text: e.target.value } : prev
+                                )
+                              }
+                              className="w-full bg-slate-950 border border-slate-700 rounded p-2 text-xs text-slate-200 focus:outline-none focus:border-blue-500"
+                            />
+                          </div>
+
+                          <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5">
+                            <div>
+                              <label className="block text-[10px] text-emerald-400 mb-1">
+                                PIC/S Reference
+                              </label>
+                              <input
+                                type="text"
+                                value={editObsDraft.pics_reference}
+                                onChange={(e) =>
+                                  setEditObsDraft((prev) =>
+                                    prev ? { ...prev, pics_reference: e.target.value } : prev
+                                  )
+                                }
+                                className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[11px] text-slate-200 font-mono focus:outline-none focus:border-blue-500"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] text-amber-400 mb-1">
+                                NAFDAC GMP 2021 Ref
+                              </label>
+                              <input
+                                type="text"
+                                value={editObsDraft.nafdac_gmp_2021_reference}
+                                onChange={(e) =>
+                                  setEditObsDraft((prev) =>
+                                    prev
+                                      ? { ...prev, nafdac_gmp_2021_reference: e.target.value }
+                                      : prev
+                                  )
+                                }
+                                className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[11px] text-slate-200 font-mono focus:outline-none focus:border-blue-500"
+                              />
+                            </div>
+                            <div>
+                              <label className="block text-[10px] text-sky-400 mb-1">
+                                NAFDAC cGMP Reg 2021 Ref
+                              </label>
+                              <input
+                                type="text"
+                                value={editObsDraft.nafdac_cgmp_reg_2021_reference}
+                                onChange={(e) =>
+                                  setEditObsDraft((prev) =>
+                                    prev
+                                      ? {
+                                          ...prev,
+                                          nafdac_cgmp_reg_2021_reference: e.target.value,
+                                        }
+                                      : prev
+                                  )
+                                }
+                                className="w-full bg-slate-950 border border-slate-700 rounded px-2 py-1 text-[11px] text-slate-200 font-mono focus:outline-none focus:border-blue-500"
+                              />
+                            </div>
+                          </div>
+
+                          <div className="flex items-center justify-end gap-2 pt-1">
+                            <button
+                              type="button"
+                              onClick={cancelEditingObservation}
+                              className="px-3 py-1 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] text-slate-300 cursor-pointer"
+                            >
+                              Cancel
+                            </button>
+                            <button
+                              type="button"
+                              onClick={saveEditedObservation}
+                              disabled={!editObsDraft.text.trim()}
+                              className="px-3 py-1 rounded bg-emerald-600 hover:bg-emerald-500 disabled:opacity-40 text-[11px] font-semibold text-white cursor-pointer"
+                            >
+                              Save Edit
+                            </button>
+                          </div>
+                        </div>
+                      ) : (
+                        <div className="flex justify-between items-start gap-3">
+                          <div
+                            onClick={() => !isReadOnly && startEditingObservation(obs)}
+                            className={`space-y-1.5 flex-1 ${
+                              !isReadOnly ? "cursor-pointer" : ""
                             }`}
                           >
-                            {sev}
-                          </span>
-                          <span className="text-[11px] font-mono text-slate-400">{sys}</span>
-                          {rootCat && (
-                            <span className="text-[10px] text-blue-400 bg-blue-950/40 border border-blue-500/20 px-1.5 py-0.5 rounded">
-                              {rootCat}
-                            </span>
-                          )}
-                        </div>
-                        <p className="text-xs text-slate-200">{obs.text || obs.observation_text}</p>
-                        {(picsRef || gmp2021Ref || cgmp2021Ref) && (
-                          <div className="text-[10px] font-mono text-slate-400 space-y-0.5 pt-1 border-t border-slate-800">
-                            {picsRef && (
-                              <p>
-                                <span className="text-emerald-400">PIC/S:</span> {picsRef}
-                              </p>
-                            )}
-                            {gmp2021Ref && (
-                              <p>
-                                <span className="text-amber-400">NAFDAC GMP 2021:</span>{" "}
-                                {gmp2021Ref}
-                              </p>
-                            )}
-                            {cgmp2021Ref && (
-                              <p>
-                                <span className="text-sky-400">NAFDAC cGMP Reg 2021:</span>{" "}
-                                {cgmp2021Ref}
-                              </p>
+                            <div className="flex flex-wrap items-center gap-2">
+                              <span className="text-[10px] font-mono text-slate-500">
+                                #{idx + 1}
+                              </span>
+                              <span
+                                className={`text-[10px] uppercase font-bold px-2 py-0.5 rounded border ${
+                                  sev === "critical"
+                                    ? "bg-rose-950/60 border-rose-500/40 text-rose-400"
+                                    : sev === "major"
+                                    ? "bg-amber-950/60 border-amber-500/40 text-amber-400"
+                                    : "bg-slate-800 border-slate-700 text-slate-300"
+                                }`}
+                              >
+                                {sev}
+                              </span>
+                              <span className="text-[11px] font-mono text-slate-400">{sys}</span>
+                              {rootCat && (
+                                <span className="text-[10px] text-blue-400 bg-blue-950/40 border border-blue-500/20 px-1.5 py-0.5 rounded">
+                                  {rootCat}
+                                </span>
+                              )}
+                            </div>
+                            <p className="text-xs text-slate-200">
+                              {obs.text || obs.observation_text}
+                            </p>
+                            {(picsRef || gmp2021Ref || cgmp2021Ref) && (
+                              <div className="text-[10px] font-mono text-slate-400 space-y-0.5 pt-1 border-t border-slate-800">
+                                {picsRef && (
+                                  <p>
+                                    <span className="text-emerald-400">PIC/S:</span> {picsRef}
+                                  </p>
+                                )}
+                                {gmp2021Ref && (
+                                  <p>
+                                    <span className="text-amber-400">NAFDAC GMP 2021:</span>{" "}
+                                    {gmp2021Ref}
+                                  </p>
+                                )}
+                                {cgmp2021Ref && (
+                                  <p>
+                                    <span className="text-sky-400">NAFDAC cGMP Reg 2021:</span>{" "}
+                                    {cgmp2021Ref}
+                                  </p>
+                                )}
+                              </div>
                             )}
                           </div>
-                        )}
-                      </div>
 
-                      {!isReadOnly && (
-                        <button
-                          type="button"
-                          onClick={() => removeObservation(obs.id, obs.severity)}
-                          className="text-rose-400 hover:text-rose-300 text-xs font-bold"
-                        >
-                          ✕
-                        </button>
+                          {!isReadOnly && (
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                onClick={() => moveObservation(idx, "up")}
+                                disabled={idx === 0}
+                                className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 border border-slate-600 text-[11px] text-slate-200 cursor-pointer"
+                                title="Move up"
+                              >
+                                ↑
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => moveObservation(idx, "down")}
+                                disabled={idx === formData.observations.length - 1}
+                                className="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-slate-700 disabled:opacity-30 border border-slate-600 text-[11px] text-slate-200 cursor-pointer"
+                                title="Move down"
+                              >
+                                ↓
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => startEditingObservation(obs)}
+                                className="px-2 py-0.5 rounded bg-slate-800 hover:bg-slate-700 border border-slate-600 text-[11px] text-blue-300 font-medium cursor-pointer"
+                                title="Edit observation"
+                              >
+                                Edit
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => removeObservation(obs.id, obs.severity)}
+                                className="text-rose-400 hover:text-rose-300 text-xs font-bold px-1 cursor-pointer"
+                                title="Remove observation"
+                              >
+                                ✕
+                              </button>
+                            </div>
+                          )}
+                        </div>
                       )}
                     </div>
                   );

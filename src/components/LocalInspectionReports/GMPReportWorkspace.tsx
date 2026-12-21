@@ -143,7 +143,6 @@ const mergeSnapshotPreservingHtml = (prevSnap: any, incomingSnap: any, canonical
     merged.application_type = canonicalAppType || baseInc.application_type || basePrev.application_type;
   }
 
-  // Explicitly preserve signed_inspectors unless incoming provides an array
   if (Array.isArray(baseInc.signed_inspectors)) {
     merged.signed_inspectors = baseInc.signed_inspectors;
   } else if (Array.isArray(basePrev.signed_inspectors)) {
@@ -616,10 +615,31 @@ export default function GMPReportWorkspace({
     }
   };
 
+  const buildStructuredReportSnapshotHtml = (): string | null => {
+    if (typeof document === "undefined") return null;
+    const structuredEl =
+      document.getElementById("gmp-structured-report-print") ||
+      document.getElementById("gmp-structured-report-print-fallback");
+    if (!structuredEl) return null;
+
+    const clone = structuredEl.cloneNode(true) as HTMLElement;
+    clone.removeAttribute("id");
+    clone.querySelectorAll(".print\\:hidden").forEach((el) => el.remove());
+
+    return `
+      <div data-report-source="STRUCTURED_REPORT">
+        ${clone.outerHTML}
+      </div>
+    `;
+  };
+
   const handleCommitPdfToStorage = async (): Promise<string | null> => {
     const activeSnapshot = latestSnapshotRef.current;
-    if (!reportHtml) {
-      alert("No compiled report content available to commit to PDF.");
+    const structuredHtml = buildStructuredReportSnapshotHtml();
+    const htmlToRender = structuredHtml || reportHtml;
+
+    if (!htmlToRender) {
+      alert("No structured report or compiled report content available to commit to PDF.");
       return null;
     }
 
@@ -632,17 +652,18 @@ export default function GMPReportWorkspace({
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          reportHtml: reportHtml,
+          reportHtml: htmlToRender,
           applicationId: applicationId,
           docNumber: docNo,
           baseUrl: baseUrl,
+          source: structuredHtml ? "STRUCTURED_REPORT" : "TIPTAP_LEGACY",
         }),
       });
 
       if (!pdfRes.ok) {
         const errorData = await pdfRes.json().catch(() => ({}));
         throw new Error(
-          errorData.error || "Failed to render official PDF binary from current report HTML."
+          errorData.error || "Failed to render official PDF binary from structured report."
         );
       }
 
@@ -670,14 +691,17 @@ export default function GMPReportWorkspace({
 
       const updatedSnapshot = mergeSnapshotPreservingHtml(
         activeSnapshot,
-        { pdfStorageUrl: cacheBustedUrl },
+        {
+          pdfStorageUrl: cacheBustedUrl,
+          pdfReportSource: structuredHtml ? "STRUCTURED_REPORT" : "TIPTAP_LEGACY",
+        },
         resolvedApplicationType
       );
       latestSnapshotRef.current = updatedSnapshot;
       setChecklistSnapshot(updatedSnapshot);
       await handleSaveDraft(updatedSnapshot);
 
-      alert("PDF successfully compiled and committed to Supabase 'Documents' bucket!");
+      alert("Official Structured Report PDF compiled and committed to Supabase 'Documents' bucket!");
       return cacheBustedUrl;
     } catch (err: any) {
       alert(`PDF Storage Error: ${err.message}`);
@@ -712,13 +736,13 @@ export default function GMPReportWorkspace({
       if (currentStep === "DIRECTOR_FINAL_SIGN_OFF" && direction === "FORWARD") {
         let finalReportPdfUrl = pdfStorageUrl;
 
-        if (!finalReportPdfUrl && typeof handleCommitPdfToStorage === "function") {
+        if (!finalReportPdfUrl) {
           finalReportPdfUrl = await handleCommitPdfToStorage();
         }
 
         if (!finalReportPdfUrl) {
           throw new Error(
-            "Primary Inspection Report PDF is missing or could not be committed to storage."
+            "Official Structured Inspection Report PDF is missing or could not be committed to storage."
           );
         }
 
@@ -833,9 +857,30 @@ export default function GMPReportWorkspace({
   };
 
   const currentRecommendation = checklistSnapshot?.final_recommendation || "PENDING";
+  const structuredSnapshotInput = {
+    ...checklistSnapshot,
+    facility_address: checklistSnapshot?.facility_address || resolvedAddress,
+    productLines: checklistSnapshot?.productLines || resolvedProductLines,
+  };
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+      {/* Off-screen fallback snapshot so DIRECTOR_FINAL_SIGN_OFF can export the Structured Report from any tab */}
+      {activeDocTab !== "STRUCTURED" && (
+        <div
+          id="gmp-structured-report-print-fallback"
+          aria-hidden="true"
+          className="fixed -left-[99999px] top-0 w-[900px] pointer-events-none opacity-0"
+        >
+          <GMPReportStructuredView
+            checklistSnapshot={structuredSnapshotInput}
+            companyName={companyName}
+            applicationId={applicationId}
+            isEditable={false}
+          />
+        </div>
+      )}
+
       {/* Header Panel */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mb-6">
         <div className="p-6 border-b border-slate-100 bg-gradient-to-r from-slate-900 to-slate-800 text-white">
@@ -1033,7 +1078,7 @@ export default function GMPReportWorkspace({
                 {activeDocTab === "STRUCTURED" && (
                   <div className="animate-fadeIn min-h-[600px] bg-slate-50/50 p-4 rounded-lg border border-slate-200">
                     <GMPReportStructuredView
-                      checklistSnapshot={checklistSnapshot}
+                      checklistSnapshot={structuredSnapshotInput}
                       companyName={companyName}
                       applicationId={applicationId}
                       isEditable={currentStep === "STAFF_TECHNICAL_REVIEW"}

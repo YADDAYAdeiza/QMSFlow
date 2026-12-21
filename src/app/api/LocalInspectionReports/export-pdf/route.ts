@@ -1,3 +1,6 @@
+//`src/app/api/LocalInspectionReports/export-pdf/route.ts`
+
+
 import { NextRequest, NextResponse } from "next/server";
 import puppeteer from "puppeteer-core";
 import chromium from "@sparticuz/chromium";
@@ -7,7 +10,6 @@ import path from "path";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-// Common Windows Chrome / Edge paths for local development
 const WINDOWS_CHROME_PATHS = [
   "C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe",
   "C:\\Program Files (x86)\\Google\\Chrome\\Application\\chrome.exe",
@@ -37,7 +39,6 @@ function inlinePublicImagesInHtml(html: string): string {
   const publicDir = path.join(process.cwd(), "public");
   const cache = new Map<string, string>();
 
-  // Matches src="/some/path.png" or src='/some/path.png' (ignoring // protocol-relative URLs)
   return html.replace(
     /(<img\b[^>]*?\bsrc=["'])(\/(?!\/)[^"']+)(["'][^>]*>)/gi,
     (match, prefix: string, relPath: string, suffix: string) => {
@@ -45,7 +46,6 @@ function inlinePublicImagesInHtml(html: string): string {
         const cleanPath = relPath.split("?")[0].replace(/^\/+/, "");
         const fullPath = path.resolve(publicDir, cleanPath);
 
-        // Prevent path traversal outside /public
         if (!fullPath.startsWith(path.resolve(publicDir) + path.sep)) {
           return match;
         }
@@ -71,13 +71,17 @@ export async function POST(req: NextRequest) {
   let browser: Awaited<ReturnType<typeof puppeteer.launch>> | null = null;
 
   try {
-    const { reportHtml, docNumber } = await req.json();
+    const { reportHtml, docNumber, source } = await req.json();
 
     if (!reportHtml) {
       return NextResponse.json(
         { error: "Missing reportHtml payload." },
         { status: 400 }
       );
+    }
+
+    if (source) {
+      console.log(`[PDF Export] Rendering source=${source} for doc=${docNumber || "N/A"}`);
     }
 
     const htmlWithInlinedImages = inlinePublicImagesInHtml(String(reportHtml));
@@ -113,6 +117,11 @@ export async function POST(req: NextRequest) {
               font-family: Arial, sans-serif;
               color: #1e293b;
               -webkit-print-color-adjust: exact;
+              print-color-adjust: exact;
+            }
+            .page-break-inside-avoid {
+              break-inside: avoid;
+              page-break-inside: avoid;
             }
           </style>
         </head>
@@ -122,7 +131,22 @@ export async function POST(req: NextRequest) {
       </html>
     `;
 
-    await page.setContent(fullDocumentHtml, { waitUntil: "networkidle0" });
+    await page.setContent(fullDocumentHtml, {
+      waitUntil: "domcontentloaded",
+      timeout: 30000,
+    });
+    await page.evaluate(async () => {
+      await Promise.all(
+        Array.from(document.images).map((img) =>
+          img.complete
+            ? Promise.resolve()
+            : new Promise((resolve) => {
+                img.addEventListener("load", resolve, { once: true });
+                img.addEventListener("error", resolve, { once: true });
+              })
+        )
+      );
+    });
 
     const pdfBuffer = await page.pdf({
       format: "A4",
