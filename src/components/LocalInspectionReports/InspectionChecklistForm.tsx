@@ -671,15 +671,31 @@ export default function InspectionChecklistForm({
           ? normalizeObservations(data.enhancedFields.observations)
           : undefined;
 
-        setFormData((prev) => ({
-          ...prev,
-          ...data.enhancedFields,
-          personnel_met: prev.personnel_met,
-          attendance_sheet_url: prev.attendance_sheet_url,
-          attendance_sheet_filename: prev.attendance_sheet_filename,
-          signed_inspectors: prev.signed_inspectors,
-          observations: normalizedAiObs ?? prev.observations,
-        }));
+        setFormData((prev) => {
+          const nextObservations = normalizedAiObs ?? prev.observations;
+          const critical_count = nextObservations.filter(
+            (o) => o.severity === "critical"
+          ).length;
+          const major_count = nextObservations.filter(
+            (o) => o.severity === "major"
+          ).length;
+          const other_count = nextObservations.filter(
+            (o) => o.severity === "other"
+          ).length;
+
+          return {
+            ...prev,
+            ...data.enhancedFields,
+            personnel_met: prev.personnel_met,
+            attendance_sheet_url: prev.attendance_sheet_url,
+            attendance_sheet_filename: prev.attendance_sheet_filename,
+            signed_inspectors: prev.signed_inspectors,
+            observations: nextObservations,
+            critical_count,
+            major_count,
+            other_count,
+          };
+        });
         alert(
           "AI successfully fleshed out and professionalized the report notes with PIC/S & NAFDAC references! You can now review and make any final edits."
         );

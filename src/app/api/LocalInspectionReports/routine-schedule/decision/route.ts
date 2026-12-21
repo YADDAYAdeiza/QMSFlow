@@ -4,6 +4,10 @@ import { scheduleBatchesRoutine } from "@/db/schema";
 import { eq } from "drizzle-orm";
 import { createClient } from "@/utils/supabase/server";
 import { inspectionScheduleBatchWorkflow } from "@/config/workflows/inspectionScheduleBatchWorkflow";
+import {
+  sendRoutineBatchApprovalEmails,
+  type RoutineApprovalMailResult,
+} from "@/lib/LocalInspectionReports/sendRoutineBatchApprovalEmails";
 
 export async function POST(req: Request) {
   try {
@@ -122,13 +126,29 @@ export async function POST(req: Request) {
         currentPoint: scheduleBatchesRoutine.currentPoint,
       });
 
+    if (decision === "APPROVE") {
+      let mailSummary: RoutineApprovalMailResult | null = null;
+      try {
+        mailSummary = await sendRoutineBatchApprovalEmails(batchId, {
+          notifyOversight: true,
+          remarks: cleanComment,
+        });
+      } catch (mailErr) {
+        console.error("Routine batch approval email error:", mailErr);
+      }
+
+      return NextResponse.json({
+        success: true,
+        batch: updated,
+        mailSummary,
+        message: "Routine batch approved.",
+      });
+    }
+
     return NextResponse.json({
       success: true,
       batch: updated,
-      message:
-        decision === "APPROVE"
-          ? "Routine batch approved."
-          : "Routine batch returned for rework.",
+      message: "Routine batch returned for rework.",
     });
   } catch (error: any) {
     console.error("Routine batch decision error:", error);

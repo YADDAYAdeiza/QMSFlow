@@ -1,35 +1,53 @@
 import React from "react";
 import Link from "next/link";
 import { db } from "@/db";
-import { 
-  applications, 
-  companies, 
-  inspectionSchedules, 
-  inspectionTeamAssignments, 
+import {
+  applications,
+  companies,
+  facilities,
+  inspectionSchedules,
+  inspectionSchedulesRoutine,
+  inspectionTeamAssignments,
+  inspectionTeamAssignmentsRoutine,
   qmsTimelines,
   scheduleBatches,
-  users 
+  scheduleBatchesRoutine,
+  users,
 } from "@/db/schema";
 import { eq, and, inArray, or, isNull } from "drizzle-orm";
 import { createServerClient } from "@supabase/ssr";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
-import { ShieldAlert, ClipboardList, UserCheck, Eye, Lock, FileCheck, CheckCircle2, Layers } from "lucide-react";
+import {
+  ShieldAlert,
+  ClipboardList,
+  UserCheck,
+  Eye,
+  Lock,
+  FileCheck,
+  CheckCircle2,
+  Layers,
+} from "lucide-react";
 import { inspectionReportWorkflow } from "@/config/workflows/inspectionReportWorkflow";
 import { inspectionScheduleBatchWorkflow } from "@/config/workflows/inspectionScheduleBatchWorkflow";
 import { facilityCategorizationWorkflow } from "@/config/workflows/facilityCategorizationWorkflow";
 
 export const dynamic = "force-dynamic";
 
-const INSPECTION_LOCK_THRESHOLD_DAYS = -20; 
+const INSPECTION_LOCK_THRESHOLD_DAYS = -20;
+
+type AssignedRole = "TEAM_LEADER" | "CO_INSPECTOR" | "TRAINEE_INSPECTOR";
 
 interface Task {
+  kind: "APPLICATION" | "ROUTINE";
   scheduleId: string;
   rawScheduledDate: Date | null;
   scheduledDate: string;
   scheduleStatus: string;
-  assignedRole: "TEAM_LEADER" | "CO_INSPECTOR" | "TRAINEE_INSPECTOR";
+  assignedRole: AssignedRole;
   isLocked: boolean;
+  routineWorkspaceHref?: string;
+  facilityName?: string;
   application: {
     id: string;
     fileNumber: string;
@@ -123,7 +141,10 @@ export default async function InspectorWorkspacePage({
     }
   );
 
-  const { data: { user }, error: authError } = await supabase.auth.getUser();
+  const {
+    data: { user },
+    error: authError,
+  } = await supabase.auth.getUser();
   if (authError || !user) redirect("/login");
 
   const userEmail = user.email;
@@ -184,7 +205,7 @@ export default async function InspectorWorkspacePage({
           inArray(qmsTimelines.point, [
             facilityCategorizationWorkflow.steps.UNDER_CATEGORIZATION.key,
             facilityCategorizationWorkflow.steps.UNDER_CATEGORIZATION.title,
-            "UNDER_CATEGORIZATION"
+            "UNDER_CATEGORIZATION",
           ])
         )
       );
@@ -200,78 +221,154 @@ export default async function InspectorWorkspacePage({
     console.error("Categorization Query Error:", err);
   }
 
-  console.log('Categorisation Tasks: ', categorizationTasks);
-
-// ------------------------------------------------------------------
-  // 2. Fetch Field Tasks (For Staff/Inspectors)
+  // ------------------------------------------------------------------
+  // 2. Fetch Field Tasks (Requested Inspections + Approved Routine GMP)
   // ------------------------------------------------------------------
   let fieldTasks: Task[] = [];
   try {
-    const rawAssignments = await db
-      .select({
-        scheduleId: inspectionSchedules.id,
-        scheduledDate: inspectionSchedules.scheduledDate,
-        scheduleStatus: inspectionSchedules.status,
-        assignedRole: inspectionTeamAssignments.role,
-        applicationId: applications.id,
-        fileNumber: applications.applicationNumber,
-        currentPoint: applications.currentPoint,
-        companyName: companies.name,
-      })
-      .from(inspectionTeamAssignments)
-      .innerJoin(inspectionSchedules, eq(inspectionTeamAssignments.scheduleId, inspectionSchedules.id))
-      .innerJoin(applications, eq(inspectionSchedules.applicationId, applications.id))
-      .innerJoin(companies, eq(applications.companyId, companies.id))
-      .innerJoin(scheduleBatches, eq(inspectionSchedules.batchId, scheduleBatches.id))
-      .where(
-        and(
-          eq(inspectionTeamAssignments.inspectorId, userRecord.id),
-          eq(scheduleBatches.status, inspectionScheduleBatchWorkflow.statuses.INSPECTION_SCHEDULED),
-          inArray(applications.currentPoint, [
-            inspectionScheduleBatchWorkflow.steps.INSPECTION_SCHEDULED.currentPoint,
-            inspectionReportWorkflow.steps.STAFF_TECHNICAL_REVIEW.title,
-            "Staff Technical Field Review",
-            "STAFF_TECHNICAL_REVIEW",
-            "Field Inspection In Progress",
-            "Draft Report",
-            "Inspection Drafted"
-          ])
-        )
-      );
+    const approvedStatus = inspectionScheduleBatchWorkflow.statuses.INSPECTION_SCHEDULED;
+    const approvedPoint =
+      inspectionScheduleBatchWorkflow.steps.INSPECTION_SCHEDULED.currentPoint;
 
-    const uniqueAssignmentsMap = new Map<string | number, typeof rawAssignments[number]>();
+    const [rawAssignments, rawRoutineAssignments] = await Promise.all([
+      db
+        .select({
+          scheduleId: inspectionSchedules.id,
+          scheduledDate: inspectionSchedules.scheduledDate,
+          scheduleStatus: inspectionSchedules.status,
+          assignedRole: inspectionTeamAssignments.role,
+          applicationId: applications.id,
+          fileNumber: applications.applicationNumber,
+          currentPoint: applications.currentPoint,
+          companyName: companies.name,
+        })
+        .from(inspectionTeamAssignments)
+        .innerJoin(
+          inspectionSchedules,
+          eq(inspectionTeamAssignments.scheduleId, inspectionSchedules.id)
+        )
+        .innerJoin(applications, eq(inspectionSchedules.applicationId, applications.id))
+        .innerJoin(companies, eq(applications.companyId, companies.id))
+        .innerJoin(scheduleBatches, eq(inspectionSchedules.batchId, scheduleBatches.id))
+        .where(
+          and(
+            eq(inspectionTeamAssignments.inspectorId, userRecord.id),
+            eq(scheduleBatches.status, approvedStatus),
+            inArray(applications.currentPoint, [
+              approvedPoint,
+              inspectionReportWorkflow.steps.STAFF_TECHNICAL_REVIEW.title,
+              "Staff Technical Field Review",
+              "STAFF_TECHNICAL_REVIEW",
+              "Field Inspection In Progress",
+              "Draft Report",
+              "Inspection Drafted",
+            ])
+          )
+        ),
+      db
+        .select({
+          scheduleId: inspectionSchedulesRoutine.id,
+          scheduledDate: inspectionSchedulesRoutine.scheduledDate,
+          scheduleStatus: inspectionSchedulesRoutine.status,
+          assignedRole: inspectionTeamAssignmentsRoutine.role,
+          facilityName: facilities.name,
+          companyName: companies.name,
+          batchStatus: scheduleBatchesRoutine.status,
+          batchPoint: scheduleBatchesRoutine.currentPoint,
+          batchReference: scheduleBatchesRoutine.batchReference,
+        })
+        .from(inspectionTeamAssignmentsRoutine)
+        .innerJoin(
+          inspectionSchedulesRoutine,
+          eq(inspectionTeamAssignmentsRoutine.scheduleId, inspectionSchedulesRoutine.id)
+        )
+        .innerJoin(
+          scheduleBatchesRoutine,
+          eq(inspectionSchedulesRoutine.batchId, scheduleBatchesRoutine.id)
+        )
+        .innerJoin(facilities, eq(inspectionSchedulesRoutine.facilityId, facilities.id))
+        .leftJoin(companies, eq(facilities.companyId, companies.id))
+        .where(
+          and(
+            eq(inspectionTeamAssignmentsRoutine.inspectorId, userRecord.id),
+            or(
+              eq(scheduleBatchesRoutine.status, approvedStatus),
+              eq(scheduleBatchesRoutine.status, inspectionScheduleBatchWorkflow.statuses.APPROVED)
+            ),
+            eq(scheduleBatchesRoutine.currentPoint, approvedPoint)
+          )
+        ),
+    ]);
+
+    const uniqueAssignmentsMap = new Map<string | number, (typeof rawAssignments)[number]>();
     for (const row of rawAssignments) {
       if (!uniqueAssignmentsMap.has(row.scheduleId)) {
         uniqueAssignmentsMap.set(row.scheduleId, row);
       }
     }
 
-    fieldTasks = Array.from(uniqueAssignmentsMap.values()).map((row) => ({
+    const appFieldTasks: Task[] = Array.from(uniqueAssignmentsMap.values()).map((row) => ({
+      kind: "APPLICATION",
       scheduleId: String(row.scheduleId),
       rawScheduledDate: row.scheduledDate ? new Date(row.scheduledDate) : null,
       scheduledDate: formatDateSafe(row.scheduledDate),
-      scheduleStatus: row.scheduleStatus ?? inspectionScheduleBatchWorkflow.statuses.INSPECTION_SCHEDULED,
-      assignedRole: row.assignedRole as Task["assignedRole"],
+      scheduleStatus: row.scheduleStatus ?? approvedStatus,
+      assignedRole: row.assignedRole as AssignedRole,
       isLocked: checkIfLocked(row.scheduledDate),
       application: {
         id: String(row.applicationId),
         fileNumber: row.fileNumber || "No File #",
         companyName: row.companyName,
-        currentPoint: row.currentPoint ?? inspectionScheduleBatchWorkflow.steps.INSPECTION_SCHEDULED.currentPoint,
+        currentPoint: row.currentPoint ?? approvedPoint,
       },
     }));
+
+    const uniqueRoutineMap = new Map<
+      string,
+      (typeof rawRoutineAssignments)[number]
+    >();
+    for (const row of rawRoutineAssignments) {
+      const key = String(row.scheduleId);
+      if (!uniqueRoutineMap.has(key)) {
+        uniqueRoutineMap.set(key, row);
+      }
+    }
+
+    const routineFieldTasks: Task[] = Array.from(uniqueRoutineMap.values()).map(
+      (row) => {
+        const scheduleIdStr = String(row.scheduleId);
+        return {
+          kind: "ROUTINE",
+          scheduleId: scheduleIdStr,
+          rawScheduledDate: row.scheduledDate ? new Date(row.scheduledDate) : null,
+          scheduledDate: formatDateSafe(row.scheduledDate),
+          scheduleStatus: row.scheduleStatus ?? approvedStatus,
+          assignedRole: row.assignedRole as AssignedRole,
+          isLocked: false,
+          routineWorkspaceHref: `/LocalInspectionReports/routine-workspace/${scheduleIdStr}`,
+          facilityName: row.facilityName || "Routine Facility",
+          application: {
+            id: `ROUTINE-${scheduleIdStr.slice(0, 8).toUpperCase()}`,
+            fileNumber: row.batchReference || "ROUTINE GMP",
+            companyName: row.companyName || row.facilityName || "Registered Establishment",
+            currentPoint: row.batchPoint || approvedPoint,
+          },
+        };
+      }
+    );
+
+    fieldTasks = [...routineFieldTasks, ...appFieldTasks];
   } catch (err) {
     console.error("Field Query Error:", err);
   }
-
-  console.log('fieldTasks: ', fieldTasks);
 
   // ------------------------------------------------------------------
   // 3. Fetch IRSD Vetting Tasks
   // ------------------------------------------------------------------
   let vettingTasks: VettingTask[] = [];
   try {
-    const isIRSD_DDD = userRecord.role === "Divisional Deputy Director" && userRecord.division === "IRSD";
+    const isIRSD_DDD =
+      userRecord.role === "Divisional Deputy Director" && userRecord.division === "IRSD";
 
     const rawVetting = await db
       .select({
@@ -286,11 +383,13 @@ export default async function InspectorWorkspacePage({
         and(
           inArray(applications.currentPoint, [
             "IRSD Staff Compliance Vetting",
-            "IRSD_STAFF_VETTING"
+            "IRSD_STAFF_VETTING",
           ]),
           or(
             eq(applications.assignedVettingInspectorId, userRecord.id),
-            ...(isIRSD_DDD ? [eq(applications.assignedVettingInspectorId, userRecord.id)] : [])
+            ...(isIRSD_DDD
+              ? [eq(applications.assignedVettingInspectorId, userRecord.id)]
+              : [])
           )
         )
       );
@@ -327,7 +426,7 @@ export default async function InspectorWorkspacePage({
             inspectionReportWorkflow.steps.DDD_TECHNICAL_REVIEW.title,
             "DDD_TECHNICAL_REVIEW",
             "Divisional Deputy Director Technical Endorsement",
-            "Staff Technical Field Review"
+            "Staff Technical Field Review",
           ]),
           eq(applications.status, "PENDING_TECHNICAL_ENDORSEMENT")
         )
@@ -337,7 +436,8 @@ export default async function InspectorWorkspacePage({
       applicationId: String(row.id),
       fileNumber: row.fileNumber || "No File #",
       companyName: row.companyName,
-      currentPoint: row.currentPoint || "Divisional Deputy Director Technical Endorsement",
+      currentPoint:
+        row.currentPoint || "Divisional Deputy Director Technical Endorsement",
       updatedAt: formatDateSafe(row.updatedAt),
     }));
   } catch (err) {
@@ -349,7 +449,9 @@ export default async function InspectorWorkspacePage({
       <div className="mb-6 border-b border-slate-200 pb-5 flex items-center justify-between">
         <div>
           <h1 className="text-xl font-bold tracking-tight text-slate-900">
-            {isDDD ? "Divisional Deputy Director Management Desk" : "Inspector Assignment Desk"}
+            {isDDD
+              ? "Divisional Deputy Director Management Desk"
+              : "Inspector Assignment Desk"}
           </h1>
           <p className="text-xs text-slate-500 mt-1">
             {userRecord.name} • {userRecord.role} ({userRecord.division || "VMD"})
@@ -432,7 +534,10 @@ export default async function InspectorWorkspacePage({
                         {catTask.companyName}
                       </h3>
                       <p className="text-[11px] text-slate-400 mt-1">
-                        Assigned on: <span className="font-semibold text-slate-600">{catTask.assignedAt}</span>
+                        Assigned on:{" "}
+                        <span className="font-semibold text-slate-600">
+                          {catTask.assignedAt}
+                        </span>
                       </p>
                     </div>
                   </div>
@@ -461,8 +566,8 @@ export default async function InspectorWorkspacePage({
               No field technical reports currently awaiting your endorsement.
             </div>
           ) : (
-            <div 
-              suppressHydrationWarning 
+            <div
+              suppressHydrationWarning
               className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4"
             >
               {endorsementTasks.map((task) => (
@@ -486,7 +591,7 @@ export default async function InspectorWorkspacePage({
                         {task.companyName}
                       </h3>
                       <p className="text-[11px] text-slate-400">
-                        Submitted for Technical Review & IRSD Handoff
+                        Submitted for Technical Review &amp; IRSD Handoff
                       </p>
                     </div>
                   </div>
@@ -497,7 +602,7 @@ export default async function InspectorWorkspacePage({
                       className="w-full text-center text-xs font-semibold py-2 px-3 rounded bg-purple-600 hover:bg-purple-700 text-white transition-colors shadow-sm flex items-center justify-center gap-1.5"
                     >
                       <CheckCircle2 className="w-3.5 h-3.5" />
-                      Review & Endorse Report
+                      Review &amp; Endorse Report
                     </Link>
                   </div>
                 </div>
@@ -517,6 +622,7 @@ export default async function InspectorWorkspacePage({
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
               {fieldTasks.map((task) => {
+                const isRoutine = task.kind === "ROUTINE";
                 const isLead = task.assignedRole === "TEAM_LEADER";
                 const isTrainee = task.assignedRole === "TRAINEE_INSPECTOR";
                 let roleBadgeStyles = "bg-blue-50 text-blue-800 border-blue-200";
@@ -525,24 +631,36 @@ export default async function InspectorWorkspacePage({
 
                 return (
                   <div
-                    key={task.scheduleId}
+                    key={`${task.kind}-${task.scheduleId}`}
                     className={`bg-white border rounded-lg shadow-sm transition-shadow flex flex-col justify-between ${
-                      task.isLocked ? "border-slate-200 opacity-80" : "border-slate-200 hover:shadow-md"
+                      isRoutine
+                        ? "border-emerald-200 hover:shadow-md"
+                        : task.isLocked
+                        ? "border-slate-200 opacity-80"
+                        : "border-slate-200 hover:shadow-md"
                     }`}
                   >
                     <div className="p-4 flex flex-col gap-3">
                       <div className="flex justify-between items-start gap-2">
-                        <span className="text-[10px] font-mono text-slate-400 font-semibold tracking-tight">
-                          {task.application.fileNumber}
+                        <span
+                          className={`text-[10px] font-mono font-semibold tracking-tight ${
+                            isRoutine
+                              ? "text-emerald-800 bg-emerald-50 px-1.5 py-0.5 rounded"
+                              : "text-slate-400"
+                          }`}
+                        >
+                          {isRoutine ? `ROUTINE GMP • ${task.application.fileNumber}` : task.application.fileNumber}
                         </span>
                         <div className="flex items-center gap-1.5">
-                          {task.isLocked && (
+                          {task.isLocked && !isRoutine && (
                             <span className="inline-flex items-center gap-1 text-[9px] font-bold bg-amber-50 text-amber-700 border border-amber-200 px-1.5 py-0.5 rounded uppercase tracking-wider">
                               <Lock className="w-2.5 h-2.5" />
                               Locked
                             </span>
                           )}
-                          <span className={`text-[9px] font-bold border px-1.5 py-0.5 rounded uppercase tracking-wider ${roleBadgeStyles}`}>
+                          <span
+                            className={`text-[9px] font-bold border px-1.5 py-0.5 rounded uppercase tracking-wider ${roleBadgeStyles}`}
+                          >
                             {task.assignedRole.replace("_", " ")}
                           </span>
                         </div>
@@ -552,30 +670,68 @@ export default async function InspectorWorkspacePage({
                         <h3 className="text-sm font-bold text-slate-800 line-clamp-1">
                           {task.application.companyName}
                         </h3>
+                        {isRoutine && task.facilityName && (
+                          <p className="text-[11px] text-emerald-700 font-medium mt-0.5 line-clamp-1">
+                            Routine Inspection • {task.facilityName}
+                          </p>
+                        )}
                         <p className="text-[11px] text-slate-400 mt-0.5">
-                          Target Date: <span className="font-semibold text-slate-600">{task.scheduledDate}</span>
+                          Target Date:{" "}
+                          <span className="font-semibold text-slate-600">
+                            {task.scheduledDate}
+                          </span>
                         </p>
                       </div>
                     </div>
 
-                    <div className="px-4 py-3 bg-slate-50 border-t border-slate-100 rounded-b-lg flex justify-end gap-2">
-                      {task.isLocked ? (
-                        <button disabled className="w-full text-center text-xs font-semibold py-1.5 px-3 rounded bg-slate-200 text-slate-400 border border-slate-300 cursor-not-allowed flex items-center justify-center gap-1.5 select-none">
+                    <div
+                      className={`px-4 py-3 border-t rounded-b-lg flex justify-end gap-2 ${
+                        isRoutine
+                          ? "bg-emerald-50/50 border-emerald-100"
+                          : "bg-slate-50 border-slate-100"
+                      }`}
+                    >
+                      {isRoutine ? (
+                        <Link
+                          href={task.routineWorkspaceHref || `/LocalInspectionReports/routine-workspace/${task.scheduleId}`}
+                          className="w-full text-center text-xs font-semibold py-2 px-3 rounded bg-emerald-600 hover:bg-emerald-700 text-white transition-colors shadow-sm flex items-center justify-center gap-1.5"
+                        >
+                          <ClipboardList className="w-3.5 h-3.5" />
+                          Open Inspection Checklist
+                        </Link>
+                      ) : task.isLocked ? (
+                        <button
+                          disabled
+                          className="w-full text-center text-xs font-semibold py-1.5 px-3 rounded bg-slate-200 text-slate-400 border border-slate-300 cursor-not-allowed flex items-center justify-center gap-1.5 select-none"
+                        >
                           <Lock className="w-3.5 h-3.5" />
                           Locked ({task.scheduledDate})
                         </button>
                       ) : isTrainee ? (
-                        <Link href={`/LocalInspectionReports/${task.application.id}?mode=readonly`} className="w-full text-center text-xs font-semibold py-1.5 px-3 rounded bg-white border border-slate-200 text-slate-600 flex items-center justify-center gap-1.5">
+                        <Link
+                          href={`/LocalInspectionReports/${task.application.id}?mode=readonly`}
+                          className="w-full text-center text-xs font-semibold py-1.5 px-3 rounded bg-white border border-slate-200 text-slate-600 flex items-center justify-center gap-1.5"
+                        >
                           <Eye className="w-3.5 h-3.5" />
                           View Audit Documents
                         </Link>
                       ) : (
                         <>
-                          <Link href={`/LocalInspectionReports/${task.application.id}?mode=checklist`} className="text-center text-xs font-medium py-1.5 px-3 rounded bg-white border border-slate-200 text-slate-700 flex items-center gap-1">
+                          <Link
+                            href={`/LocalInspectionReports/${task.application.id}?mode=checklist`}
+                            className="text-center text-xs font-medium py-1.5 px-3 rounded bg-white border border-slate-200 text-slate-700 flex items-center gap-1"
+                          >
                             <ClipboardList className="w-3.5 h-3.5 text-slate-400" />
                             Checklists
                           </Link>
-                          <Link href={`/LocalInspectionReports/${task.application.id}?mode=field-notes`} className={`text-center text-xs font-semibold py-1.5 px-3 rounded text-white flex items-center gap-1 ${isLead ? "bg-purple-600 hover:bg-purple-700" : "bg-blue-600 hover:bg-blue-700"}`}>
+                          <Link
+                            href={`/LocalInspectionReports/${task.application.id}?mode=field-notes`}
+                            className={`text-center text-xs font-semibold py-1.5 px-3 rounded text-white flex items-center gap-1 ${
+                              isLead
+                                ? "bg-purple-600 hover:bg-purple-700"
+                                : "bg-blue-600 hover:bg-blue-700"
+                            }`}
+                          >
                             <UserCheck className="w-3.5 h-3.5" />
                             {isLead ? "Sign-Off" : "Record Inputs"}
                           </Link>
@@ -619,7 +775,7 @@ export default async function InspectorWorkspacePage({
                         {vetTask.companyName}
                       </h3>
                       <p className="text-[11px] text-slate-400 mt-1">
-                        Assigned for Desk Review & Compliance Vetting
+                        Assigned for Desk Review &amp; Compliance Vetting
                       </p>
                     </div>
                   </div>

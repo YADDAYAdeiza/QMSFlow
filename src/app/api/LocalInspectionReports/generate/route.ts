@@ -10,6 +10,12 @@ import { eq } from "drizzle-orm";
 
 const ai = new GoogleGenAI({ apiKey: process.env.GEMINI_API_KEY });
 
+const STANDARD_REFERENCES_LIST = [
+  "Reference 1 - NAFDAC cGMP for Medicinal Products Regulations 2021",
+  "Reference 2 - NAFDAC Good Manufacturing Practices (GMP) Guidelines for Pharmaceutical Products 2021",
+  "Reference 3 - PIC/S Guide to Good Manufacturing Practice for Medicinal Products",
+];
+
 export async function POST(request: Request) {
   try {
     const payload = await request.json();
@@ -27,6 +33,7 @@ export async function POST(request: Request) {
       productLines: rawProductLines,
       activities_carried_out,
       vicinity_assessment,
+      introduction_notes,
       // Inspection Team Fields
       lead_inspector,
       co_inspectors,
@@ -47,6 +54,7 @@ export async function POST(request: Request) {
       critical_count, major_count, other_count,
       observations,
       final_recommendation,
+      custom_sections,
     } = payload;
 
     if (!application_id) {
@@ -56,7 +64,7 @@ export async function POST(request: Request) {
     // 1. FETCH DATABASE RECORD IMMEDIATELY (Before AI generation to avoid pooler timeout)
     const numericId = Number(application_id);
     const appRecord = await db.query.applications.findFirst({
-      where: eq(applications.id, numericId)
+      where: eq(applications.id, numericId),
     });
 
     if (!appRecord) {
@@ -66,47 +74,73 @@ export async function POST(request: Request) {
     const currentDetails = (appRecord.details as any) || {};
 
     // Site metadata fallbacks
-    const effectiveCompanyName = inspected_site_name || company_name || payload?.inspected_site_details?.name || "Registered Establishment";
-    const effectiveAddress = facility_address || inspected_site_address || payload?.facilityAddress || payload?.inspected_site_details?.address || "Registered Facility Address";
+    const effectiveCompanyName =
+      inspected_site_name ||
+      company_name ||
+      payload?.inspected_site_details?.name ||
+      "Registered Establishment";
+    const effectiveAddress =
+      facility_address ||
+      inspected_site_address ||
+      payload?.facilityAddress ||
+      payload?.inspected_site_details?.address ||
+      "Registered Facility Address";
     const effectiveProductLines = product_lines || rawProductLines || payload?.lines || [];
+    const effectiveIntroduction =
+      introduction_notes || vicinity_assessment || "No environmental anomalies noted.";
 
     // Helper to normalize input lists into string arrays
     const normalizeList = (val: any): string[] => {
-      if (Array.isArray(val)) return val.filter((item) => typeof item === "string" && item.trim().length > 0);
-      if (typeof val === "string" && val.trim().length > 0) return val.split(",").map((s) => s.trim()).filter(Boolean);
+      if (Array.isArray(val)) {
+        return val.filter((item) => typeof item === "string" && item.trim().length > 0);
+      }
+      if (typeof val === "string" && val.trim().length > 0) {
+        return val
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean);
+      }
       return [];
     };
 
-    const leadName = typeof lead_inspector === "string" && lead_inspector.trim() ? lead_inspector.trim() : "Unassigned";
+    const leadName =
+      typeof lead_inspector === "string" && lead_inspector.trim()
+        ? lead_inspector.trim()
+        : "Unassigned";
     const coInspectorsList = normalizeList(co_inspectors);
     const traineesList = normalizeList(trainee_inspectors || trainees);
 
     const formattedLead = leadName;
-    const formattedCoInspectors = coInspectorsList.length > 0 ? coInspectorsList.join(", ") : "None";
+    const formattedCoInspectors =
+      coInspectorsList.length > 0 ? coInspectorsList.join(", ") : "None";
     const formattedTrainees = traineesList.length > 0 ? traineesList.join(", ") : "None";
 
     const docNo = report_doc_number || `TWL-LAG-RI-01-${new Date().getFullYear()}`;
     const auditDate = inspection_dates || "3rd March, 2026";
 
     // Format Product Lines into readable text for AI context
-    const formattedProductLines = Array.isArray(effectiveProductLines) && effectiveProductLines.length > 0
-      ? effectiveProductLines.map((line: any, idx: number) => {
-          if (typeof line === "string") return line;
-          const name = line.lineName || line.name || `Line #${idx + 1}`;
-          const type = line.lineType ? ` (${line.lineType})` : "";
-          const prods = Array.isArray(line.products) && line.products.length > 0
-            ? ` -> Products: ${line.products.map((p: any) => p.name || p).join(", ")}`
-            : "";
-          return `${name}${type}${prods}`;
-        }).join(" | ")
-      : "General Finished Product Manufacturing Line";
+    const formattedProductLines =
+      Array.isArray(effectiveProductLines) && effectiveProductLines.length > 0
+        ? effectiveProductLines
+            .map((line: any, idx: number) => {
+              if (typeof line === "string") return line;
+              const name = line.lineName || line.name || `Line #${idx + 1}`;
+              const type = line.lineType ? ` (${line.lineType})` : "";
+              const prods =
+                Array.isArray(line.products) && line.products.length > 0
+                  ? ` -> Products: ${line.products.map((p: any) => p.name || p).join(", ")}`
+                  : "";
+              return `${name}${type}${prods}`;
+            })
+            .join(" | ")
+        : "General Finished Product Manufacturing Line";
 
     // Reusable signature card generator adhering to Turner Wright layout structure
     const renderSignatureCard = (name: string, role: string, sigUrl?: string) => {
       const sigGraphic = sigUrl
         ? `<img src="${sigUrl}" alt="${name} Signature" class="signature-img" data-signed="false" style="max-height:45px; width:auto; margin:0 auto; display:block; visibility:hidden;" />`
         : `<span style="font-size:10px; color:#94a3b8; font-style:italic;">[Signature Pending]</span>`;
-  
+
       return `
         <td data-card-name="${name.trim().toLowerCase()}" style="width:48%; vertical-align:bottom; border:none; padding:12px; box-sizing:border-box;">
           <div style="border-bottom:1px solid #0f172a; min-height:36px; margin-bottom:4px; text-align:center; display:flex; align-items:flex-end; justify-content:center;">
@@ -135,9 +169,14 @@ export async function POST(request: Request) {
     };
 
     // 1. Lead Inspector
-    const resolvedLeadSig = lead_inspector_signature_url || lead_signature_url || findSignatureForPerson(leadName, signatures);
+    const resolvedLeadSig =
+      lead_inspector_signature_url ||
+      lead_signature_url ||
+      findSignatureForPerson(leadName, signatures);
     if (leadName && leadName !== "Unassigned") {
-      allSignCards.push(renderSignatureCard(leadName, "Lead Inspector, VMAP/IRSD", resolvedLeadSig));
+      allSignCards.push(
+        renderSignatureCard(leadName, "Lead Inspector, VMAP/IRSD", resolvedLeadSig)
+      );
       processedNames.add(leadName);
     }
 
@@ -154,7 +193,9 @@ export async function POST(request: Request) {
     traineesList.forEach((traineeName) => {
       if (!processedNames.has(traineeName)) {
         const sigUrl = findSignatureForPerson(traineeName, signatures);
-        allSignCards.push(renderSignatureCard(traineeName, "Trainee Inspector / Observer", sigUrl));
+        allSignCards.push(
+          renderSignatureCard(traineeName, "Trainee Inspector / Observer", sigUrl)
+        );
         processedNames.add(traineeName);
       }
     });
@@ -194,41 +235,40 @@ OUTPUT FORMAT INSTRUCTIONS:
 - Do NOT include the Sign-Off block row as it will be appended programmatically.
 - Use clean inline CSS styling (font-family: Arial, sans-serif; font-size: 11px; line-height: 1.4; color: #111;) to match standard NAFDAC official document aesthetics.
 
-REQUIRED SECTIONS AS TR ROWS:
+REQUIRED SECTIONS AS TR ROWS (IN THIS EXACT ORDER):
 
 1. COVER PAGE / HEADER BLOCK ROW:
-   - Top banner: <div style="font-size: 10px; color: #666; border-bottom: 1px solid #ccc; padding-bottom: 4px; margin-bottom: 12px;">Annexure - 2 | SOP Ref. No. DER-800-03 &nbsp;|&nbsp; Title: VMAP Pharmaceutical GMP Inspection Report Format</div>
-   - NAFDAC Header block:
-     * Logo image: <img src="/nafdac_logo2-removebg-preview.png" alt="NAFDAC Logo" style="height: 50px; width: auto; margin: 0 auto 8px auto; display: block;" />
-     * <h2 style="font-size: 12px; font-weight: bold; text-align: center; margin: 2px 0; text-transform: uppercase;">NATIONAL AGENCY FOR FOOD AND DRUG ADMINISTRATION AND CONTROL (NAFDAC)</h2>
-     * <h3 style="font-size: 11px; font-weight: bold; text-align: center; margin: 2px 0; text-transform: uppercase; color: #334155;">DRUG EVALUATION AND RESEARCH (DER) / VMAP DIRECTORATE</h3>
-     * <h1 style="font-size: 14px; font-weight: bold; text-align: center; margin: 12px 0 4px 0; text-transform: uppercase; text-decoration: underline;">GOOD MANUFACTURING PRACTICE (GMP) INSPECTION REPORT</h1>
-     * <h2 style="font-size: 13px; font-weight: bold; text-align: center; margin: 4px 0 16px 0; color: #0f766e;">${effectiveCompanyName}</h2>
-   - Metadata Block Table (Audited Establishment, Audit Date, Report Doc No, Distribution List).
+  - Top banner: <div style="font-size: 10px; color: #666; border-bottom: 1px solid #ccc; padding-bottom: 4px; margin-bottom: 12px;">Annexure - 2 | SOP Ref. No. DER-800-03 &nbsp;|&nbsp; Title: VMAP Pharmaceutical GMP Inspection Report Format</div>
+  - NAFDAC Header block with logo, agency titles, GMP Inspection Report heading, and ${effectiveCompanyName}.
+  - Metadata Block Table (Audited Establishment, Audit Date, Report Doc No, Distribution List).
 
 2. GENERAL INFORMATION & INSPECTION SCOPE ROW:
-   - Inspected site details (Factory Site, Corporate Head Office, Contact phone, E-mail, Website).
-   - Activities carried out by company (Checklist items evaluated).
-   - Inspection details table (Date of Inspection, Type of Inspection, Inspection Team members: Lead, Co-Inspectors, Trainees, References).
+  - Inspected site details, activities carried out, and inspection details table.
 
-3. INTRODUCTION & NARRATIVE EVALUATION ROW:
-   - Detailed professional introduction of the establishment, marketing authorizations, and scope of inspection using the 6 Quality System Inspection Technique (QSIT).
+3. REFERENCES ROW (MUST APPEAR IMMEDIATELY BEFORE INTRODUCTION):
+  - A <tr> row with a two-column or full-width bordered table/block titled "REFERENCES", listing:
+    - Reference 1 - NAFDAC cGMP for Medicinal Products Regulations 2021
+    - Reference 2 - NAFDAC Good Manufacturing Practices (GMP) Guidelines for Pharmaceutical Products 2021
+    - Reference 3 - PIC/S Guide to Good Manufacturing Practice for Medicinal Products
 
-4. INSPECTED AREAS & QUALITY SYSTEMS OBSERVATIONS ROW (SECTIONS 1 TO 8):
-   - Detailed breakdown of inspected areas (Warehouses, Production lines, QC Laboratory, Utilities).
-   - Structured observations and findings for all 6 core quality systems:
-     1. Pharmaceutical Quality System (PQS) [Score: ${pqs_score}%]
-     2. Personnel & Training [Score: ${personnel_score}%]
-     3. Premises & Equipment [Score: ${premises_equipment_score}%]
-     4. Qualification & Validation [Score: ${qualification_validation_score}%]
-     5. Material Management [Score: ${material_management_score}%]
-     6. Laboratory Control / QC [Score: ${laboratory_control_score}%]
+4. INTRODUCTION & NARRATIVE EVALUATION ROW (renamed from Vicinity Assessment):
+  - Heading: "INTRODUCTION"
+  - Detailed professional introduction incorporating ${effectiveIntroduction}, marketing authorizations, and scope of inspection using the 6 Quality System Inspection Technique (QSIT).
 
-5. DEFICIENCIES MATRIX ROW:
-   - A structured HTML table listing non-conformances classified into Critical, Major, and Other categories, referencing relevant NAFDAC/cGMP regulations.
+5. INSPECTED AREAS & QUALITY SYSTEMS OBSERVATIONS ROW (SECTIONS 1 TO 8):
+  - Detailed breakdown of inspected areas and structured findings for:
+    1. Pharmaceutical Quality System (PQS) [Score: ${pqs_score}%]
+    2. Personnel & Training [Score: ${personnel_score}%]
+    3. Premises & Equipment [Score: ${premises_equipment_score}%]
+    4. Qualification & Validation [Score: ${qualification_validation_score}%]
+    5. Material Management [Score: ${material_management_score}%]
+    6. Laboratory Control / QC [Score: ${laboratory_control_score}%]
 
-6. RECOMMENDATIONS, SUMMARY & CONCLUSION ROW:
-   - Final adjudication recommendation, CAPA timelines (14 working days), and summary statement on manufacturing capacity.
+6. DEFICIENCIES MATRIX ROW:
+  - Structured HTML table listing Critical, Major, and Other findings with PIC/S Part I and NAFDAC GMP references.
+
+7. RECOMMENDATIONS, SUMMARY & CONCLUSION ROW:
+  - Final adjudication recommendation, CAPA timelines (14 working days), and summary statement on manufacturing capacity.
 `;
 
     const userInstructions = `
@@ -241,8 +281,13 @@ Generate the complete official tabular HTML report rows using this live inspecti
 - Establishment Name: ${effectiveCompanyName}
 - Facility Address: ${effectiveAddress}
 - Evaluated Product Lines: ${formattedProductLines}
-- Activities Carried Out: ${Array.isArray(activities_carried_out) ? activities_carried_out.join(", ") : activities_carried_out || "Finished Product Manufacturing"}
-- Vicinity Assessment: ${vicinity_assessment || "No environmental anomalies noted."}
+- Activities Carried Out: ${
+      Array.isArray(activities_carried_out)
+        ? activities_carried_out.join(", ")
+        : activities_carried_out || "Finished Product Manufacturing"
+    }
+- References: ${STANDARD_REFERENCES_LIST.join(" | ")}
+- Introduction: ${effectiveIntroduction}
 
 [INSPECTION TEAM]
 - Lead Inspector: ${formattedLead}
@@ -250,12 +295,24 @@ Generate the complete official tabular HTML report rows using this live inspecti
 - Trainee Inspectors: ${formattedTrainees}
 
 [QUALITY SYSTEMS SCORES & NOTES]
-1. Pharmaceutical Quality System (Score: ${pqs_score ?? 100}%): ${pqs_notes || "Compliant baseline parameters observed."}
-2. Personnel & Training (Score: ${personnel_score ?? 100}%): ${personnel_notes || "Staff qualifications verified."}
-3. Premises & Equipment (Score: ${premises_equipment_score ?? 100}%): ${premises_equipment_notes || "Facility layouts and HVAC systems checked."}
-4. Qualification & Validation (Score: ${qualification_validation_score ?? 100}%): ${qualification_validation_notes || "Protocols and validation status reviewed."}
-5. Material Management (Score: ${material_management_score ?? 100}%): ${material_management_notes || "Warehouse and storage controls satisfactory."}
-6. Laboratory Control (Score: ${laboratory_control_score ?? 100}%): ${laboratory_control_notes || "QC instrumentation and testing records verified."}
+1. Pharmaceutical Quality System (Score: ${pqs_score ?? 100}%): ${
+      pqs_notes || "Compliant baseline parameters observed."
+    }
+2. Personnel & Training (Score: ${personnel_score ?? 100}%): ${
+      personnel_notes || "Staff qualifications verified."
+    }
+3. Premises & Equipment (Score: ${premises_equipment_score ?? 100}%): ${
+      premises_equipment_notes || "Facility layouts and HVAC systems checked."
+    }
+4. Qualification & Validation (Score: ${qualification_validation_score ?? 100}%): ${
+      qualification_validation_notes || "Protocols and validation status reviewed."
+    }
+5. Material Management (Score: ${material_management_score ?? 100}%): ${
+      material_management_notes || "Warehouse and storage controls satisfactory."
+    }
+6. Laboratory Control (Score: ${laboratory_control_score ?? 100}%): ${
+      laboratory_control_notes || "QC instrumentation and testing records verified."
+    }
 
 [DEFICIENCIES & ADJUDICATION]
 - Critical Deficiencies Count: ${critical_count ?? 0}
@@ -263,16 +320,16 @@ Generate the complete official tabular HTML report rows using this live inspecti
 - Other Deficiencies Count: ${other_count ?? 0}
 - Logged Observations: ${JSON.stringify(observations || [])}
 - Final Recommendation Stance: ${final_recommendation || "APPROVED"}
+- Custom Sections: ${JSON.stringify(custom_sections || [])}
 `;
 
     const response = await ai.models.generateContent({
       model: "gemini-2.5-flash",
-      contents: [
-        { role: "user", parts: [{ text: systemPrompt + "\n\n" + userInstructions }] }
-      ]
+      contents: [{ role: "user", parts: [{ text: systemPrompt + "\n\n" + userInstructions }] }],
     });
 
-    const aiGeneratedRows = response.text || "<tr><td>Error generating narrative report rows.</td></tr>";
+    const aiGeneratedRows =
+      response.text || "<tr><td>Error generating narrative report rows.</td></tr>";
 
     const finalMasterTableHtml = `
       <table style="width:100%; border-collapse:collapse; border:1px solid #1e293b; font-family: Arial, sans-serif; background-color: #ffffff;">
@@ -282,7 +339,8 @@ Generate the complete official tabular HTML report rows using this live inspecti
     `;
 
     // 2. SAVE BACK TO DATABASE (Fresh transaction/write call after AI generation)
-    await db.update(applications)
+    await db
+      .update(applications)
       .set({
         updatedAt: new Date(),
         details: {
@@ -290,6 +348,9 @@ Generate the complete official tabular HTML report rows using this live inspecti
           compiledReportHtml: finalMasterTableHtml,
           savedChecklistSnapshot: {
             ...payload,
+            introduction_notes: effectiveIntroduction,
+            vicinity_assessment: effectiveIntroduction,
+            references: STANDARD_REFERENCES_LIST,
             compiledReportHtml: finalMasterTableHtml,
             report_doc_number: docNo,
             inspected_site_name: effectiveCompanyName,
@@ -297,17 +358,16 @@ Generate the complete official tabular HTML report rows using this live inspecti
             product_lines: effectiveProductLines,
             lead_inspector: formattedLead,
             co_inspectors: coInspectorsList,
-            trainee_inspectors: traineesList
-          }
-        }
+            trainee_inspectors: traineesList,
+          },
+        },
       })
       .where(eq(applications.id, numericId));
 
-    return NextResponse.json({ 
-      success: true, 
-      report_html: finalMasterTableHtml 
+    return NextResponse.json({
+      success: true,
+      report_html: finalMasterTableHtml,
     });
-
   } catch (error: any) {
     console.error("QMS AI Report Generator Error:", error);
     return NextResponse.json(

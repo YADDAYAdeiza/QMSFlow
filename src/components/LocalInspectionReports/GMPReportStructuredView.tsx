@@ -3,6 +3,13 @@
 
 import React, { useEffect, useRef, useState, useCallback } from "react";
 
+interface CustomSectionRow {
+  id: string;
+  anchor: "general" | "references" | "introduction" | "personnel" | "qsit" | "deficiencies" | "conclusion";
+  leftHtml: string;
+  rightHtml: string;
+}
+
 interface GMPReportStructuredViewProps {
   checklistSnapshot: any;
   companyName: string;
@@ -21,6 +28,12 @@ const ALL_ACTIVITIES = [
   "Laboratory Testing",
   "Batch Control",
   "Batch release",
+];
+
+const DEFAULT_REFERENCES = [
+  "Reference 1 - NAFDAC cGMP for Medicinal Products Regulations 2021",
+  "Reference 2 - NAFDAC Good Manufacturing Practices (GMP) Guidelines for Pharmaceutical Products 2021",
+  "Reference 3 - PIC/S Guide to Good Manufacturing Practice for Medicinal Products",
 ];
 
 const parseList = (val: any): string[] => {
@@ -489,6 +502,15 @@ export default function GMPReportStructuredView({
     ? data.signed_inspectors.map((s: any) => String(s).trim().toLowerCase()).filter(Boolean)
     : [];
 
+  const customSections: CustomSectionRow[] = Array.isArray(data.custom_sections)
+    ? data.custom_sections
+    : [];
+
+  const referencesList: string[] =
+    Array.isArray(data.references) && data.references.length > 0
+      ? data.references
+      : DEFAULT_REFERENCES;
+
   const updateField = (key: string, value: any) => {
     if (!onUpdateSnapshot) return;
     onUpdateSnapshot({
@@ -496,6 +518,104 @@ export default function GMPReportStructuredView({
       [key]: value,
     });
   };
+
+  const insertBlankTwoColumnRowAbove = (anchor: CustomSectionRow["anchor"]) => {
+    if (!isEditable || !onUpdateSnapshot) return;
+    const newRow: CustomSectionRow = {
+      id: `sec-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      anchor,
+      leftHtml: "<p></p>",
+      rightHtml: "<p></p>",
+    };
+    onUpdateSnapshot({
+      ...data,
+      custom_sections: [...customSections, newRow],
+    });
+  };
+
+  const updateCustomSectionRow = (
+    id: string,
+    side: "leftHtml" | "rightHtml",
+    html: string
+  ) => {
+    if (!onUpdateSnapshot) return;
+    onUpdateSnapshot({
+      ...data,
+      custom_sections: customSections.map((row) =>
+        row.id === id ? { ...row, [side]: html } : row
+      ),
+    });
+  };
+
+  const removeCustomSectionRow = (id: string) => {
+    if (!isEditable || !onUpdateSnapshot) return;
+    onUpdateSnapshot({
+      ...data,
+      custom_sections: customSections.filter((row) => row.id !== id),
+    });
+  };
+
+  const renderCustomRowsForAnchor = (anchor: CustomSectionRow["anchor"]) => {
+    const matching = customSections.filter((row) => row.anchor === anchor);
+    if (matching.length === 0) return null;
+
+    return (
+      <div className="space-y-2 my-2">
+        {matching.map((row) => (
+          <div
+            key={row.id}
+            className="grid grid-cols-2 border border-black bg-white relative group"
+          >
+            <div className="border-r border-black p-2.5 min-h-[56px]">
+              <EditableNarrativeBlock
+                htmlValue={row.leftHtml}
+                fallbackText=""
+                isEditable={isEditable}
+                onChangeHtml={(html) => updateCustomSectionRow(row.id, "leftHtml", html)}
+              />
+            </div>
+            <div className="p-2.5 min-h-[56px] relative">
+              <EditableNarrativeBlock
+                htmlValue={row.rightHtml}
+                fallbackText=""
+                isEditable={isEditable}
+                onChangeHtml={(html) => updateCustomSectionRow(row.id, "rightHtml", html)}
+              />
+              {isEditable && (
+                <button
+                  type="button"
+                  onClick={() => removeCustomSectionRow(row.id)}
+                  className="mt-1 text-[10px] text-rose-700 hover:underline font-semibold cursor-pointer"
+                  title="Remove custom row"
+                >
+                  Remove Row
+                </button>
+              )}
+            </div>
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  const renderSectionHeader = (
+    title: string,
+    anchor: CustomSectionRow["anchor"]
+  ) => (
+    <div className="flex items-center justify-between bg-slate-200 border border-black px-2 py-1.5">
+      <h3 className="font-bold uppercase text-slate-900">{title}</h3>
+      {isEditable && (
+        <button
+          type="button"
+          onClick={() => insertBlankTwoColumnRowAbove(anchor)}
+          className="text-[10px] font-sans font-semibold bg-white hover:bg-emerald-50 text-emerald-900 border border-slate-400 px-2 py-0.5 rounded cursor-pointer"
+          title="Insert a blank 2-column row above this section"
+        >
+          + Blank Row Above
+        </button>
+      )}
+    </div>
+  );
 
   const leadInspectorName = data.lead_inspector?.trim();
   const coInspectorsList = parseList(data.co_inspectors);
@@ -574,6 +694,8 @@ export default function GMPReportStructuredView({
   const defaultConclusionText =
     "Based on the areas inspected, personnel met, documents reviewed, and findings noted, the establishment is judged to have demonstrated compliance satisfactory to support manufacturing operations under regulatory supervision.";
 
+  const introductionValue = data.introduction_notes || data.vicinity_assessment || "";
+
   return (
     <div className="bg-white p-8 max-w-4xl mx-auto border border-slate-300 shadow-sm font-sans text-xs text-slate-900 leading-normal">
       <style>{`
@@ -644,9 +766,8 @@ export default function GMPReportStructuredView({
 
       {/* General Information Section */}
       <div className="mb-6 space-y-3">
-        <h3 className="font-bold uppercase bg-slate-200 border border-black p-1.5 text-slate-900">
-          1. General Information & Inspection Scope
-        </h3>
+        {renderCustomRowsForAnchor("general")}
+        {renderSectionHeader("1. General Information & Inspection Scope", "general")}
         <div className="border border-black p-3 space-y-2.5">
           <p>
             <span className="font-bold">Inspected Site Address:</span> {facilityAddress}
@@ -704,27 +825,48 @@ export default function GMPReportStructuredView({
               <p className="text-slate-500 italic text-[11px]">No specific activities selected.</p>
             )}
           </div>
+        </div>
+      </div>
 
-          {(data.vicinity_assessment || data.vicinity_assessment_html || isEditable) && (
-            <div className="pt-1 border-t border-slate-200">
-              <p className="font-bold mb-1">Vicinity Assessment:</p>
-              <EditableNarrativeBlock
-                htmlValue={data.vicinity_assessment_html}
-                fallbackText={data.vicinity_assessment || "No vicinity assessment entered."}
-                isEditable={isEditable}
-                className="text-slate-700"
-                onChangeHtml={(html) => updateField("vicinity_assessment_html", html)}
-              />
-            </div>
-          )}
+      {/* References Row (Directly before Introduction) */}
+      <div className="mb-6 space-y-3">
+        {renderCustomRowsForAnchor("references")}
+        {renderSectionHeader("1A. References", "references")}
+        <div className="border border-black p-3">
+          <ul className="list-disc list-inside space-y-1 text-slate-800 font-medium">
+            {referencesList.map((ref, idx) => (
+              <li key={idx}>{ref}</li>
+            ))}
+          </ul>
+        </div>
+      </div>
+
+      {/* Introduction Section (Renamed from Vicinity Assessment) */}
+      <div className="mb-6 space-y-3">
+        {renderCustomRowsForAnchor("introduction")}
+        {renderSectionHeader("1B. Introduction", "introduction")}
+        <div className="border border-black p-3">
+          <EditableNarrativeBlock
+            htmlValue={data.introduction_notes_html || data.vicinity_assessment_html}
+            fallbackText={introductionValue || "No introduction notes entered."}
+            isEditable={isEditable}
+            className="text-slate-700"
+            onChangeHtml={(html) => {
+              if (!onUpdateSnapshot) return;
+              onUpdateSnapshot({
+                ...data,
+                introduction_notes_html: html,
+                vicinity_assessment_html: html,
+              });
+            }}
+          />
         </div>
       </div>
 
       {/* Personnel Met During Inspection (Attendance) */}
       <div className="mb-6 space-y-3">
-        <h3 className="font-bold uppercase bg-slate-200 border border-black p-1.5 text-slate-900">
-          2. Personnel Met During the Inspection
-        </h3>
+        {renderCustomRowsForAnchor("personnel")}
+        {renderSectionHeader("2. Personnel Met During the Inspection", "personnel")}
         <table className="w-full border-collapse border border-black text-[11px]">
           <thead>
             <tr className="bg-slate-100 border-b border-black text-left">
@@ -794,9 +936,8 @@ export default function GMPReportStructuredView({
 
       {/* Quality Systems Evaluation */}
       <div className="mb-6 space-y-3">
-        <h3 className="font-bold uppercase bg-slate-200 border border-black p-1.5 text-slate-900">
-          3. Core Quality Systems Evaluation Summary (QSIT)
-        </h3>
+        {renderCustomRowsForAnchor("qsit")}
+        {renderSectionHeader("3. Core Quality Systems Evaluation Summary (QSIT)", "qsit")}
         <table className="w-full border-collapse border border-black text-xs">
           <thead>
             <tr className="bg-slate-100 border-b border-black text-left">
@@ -824,9 +965,8 @@ export default function GMPReportStructuredView({
 
       {/* Deficiencies Matrix Summary & Observations */}
       <div className="mb-6 space-y-3">
-        <h3 className="font-bold uppercase bg-slate-200 border border-black p-1.5 text-slate-900">
-          4. Deficiencies Matrix Summary & Observations
-        </h3>
+        {renderCustomRowsForAnchor("deficiencies")}
+        {renderSectionHeader("4. Deficiencies Matrix Summary & Observations", "deficiencies")}
         <div className="grid grid-cols-3 gap-2 text-center mb-3">
           <div className="border border-black p-2 bg-rose-50">
             <p className="font-bold text-rose-800">Critical</p>
@@ -921,9 +1061,8 @@ export default function GMPReportStructuredView({
 
       {/* Final Recommendations & Conclusion */}
       <div className="mb-8 space-y-3">
-        <h3 className="font-bold uppercase bg-slate-200 border border-black p-1.5 text-slate-900">
-          5. Recommendations & Adjudication Stance
-        </h3>
+        {renderCustomRowsForAnchor("conclusion")}
+        {renderSectionHeader("5. Recommendations & Adjudication Stance", "conclusion")}
         <div className="border border-black p-3 space-y-2">
           <p>
             <span className="font-bold">Final Adjudication Status:</span>{" "}
@@ -988,7 +1127,7 @@ export default function GMPReportStructuredView({
           })}
 
           {/* Divisional Deputy Director Endorsement Card */}
-          <div
+          {/* <div
             className="text-center p-2 flex flex-col justify-end"
             data-card-name={dddCardName}
           >
@@ -1012,7 +1151,7 @@ export default function GMPReportStructuredView({
             <p className="font-bold mt-1">Pharm. (Mrs.) Uba Florence</p>
             <p className="text-[10px] text-slate-600">Divisional Deputy Director (VMD)</p>
             <p className="text-[10px] text-slate-500">Date: {auditDate}</p>
-          </div>
+          </div> */}
         </div>
       </div>
     </div>

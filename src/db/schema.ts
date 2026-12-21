@@ -351,12 +351,20 @@ export const localInspectionReports = pgTable(
   "local_inspection_reports",
   {
     id: uuid("id").defaultRandom().primaryKey(),
-    applicationId: integer("application_id")
-      .notNull()
-      .references(() => applications.id, { onDelete: "cascade" }),
+    applicationId: integer("application_id").references(() => applications.id, {
+      onDelete: "cascade",
+    }),
     companyId: integer("company_id")
       .notNull()
       .references(() => companies.id, { onDelete: "cascade" }),
+    facilityId: uuid("facility_id").references(() => facilities.id, {
+      onDelete: "set null",
+    }),
+    routineScheduleId: uuid("routine_schedule_id").references(
+      () => inspectionSchedulesRoutine.id,
+      { onDelete: "set null" }
+    ),
+    reportUrl: text("report_url"),
     reportDocNumber: varchar("report_doc_number", { length: 100 })
       .notNull()
       .unique(),
@@ -385,9 +393,12 @@ export const localInspectionReports = pgTable(
     recommendationIdx: index("idx_reports_recommendation").on(table.finalRecommendation),
     criticalCountIdx: index("idx_reports_critical_count").on(table.criticalCount),
     capaDaysIdx: index("idx_reports_capa_days").on(table.capaTurnaroundDays),
+    facilityIdIdx: index("idx_reports_facility_id").on(table.facilityId),
+    routineScheduleIdIdx: index("idx_reports_routine_schedule_id").on(
+      table.routineScheduleId
+    ),
   })
 );
-
 export const inspectionObservationsAnalytics = pgTable(
   "inspection_observations_analytics",
   {
@@ -607,6 +618,14 @@ export const localInspectionReportsRelations = relations(
     company: one(companies, {
       fields: [localInspectionReports.companyId],
       references: [companies.id],
+    }),
+    facility: one(facilities, {
+      fields: [localInspectionReports.facilityId],
+      references: [facilities.id],
+    }),
+    routineSchedule: one(inspectionSchedulesRoutine, {
+      fields: [localInspectionReports.routineScheduleId],
+      references: [inspectionSchedulesRoutine.id],
     }),
     observations: many(inspectionObservationsAnalytics),
   })

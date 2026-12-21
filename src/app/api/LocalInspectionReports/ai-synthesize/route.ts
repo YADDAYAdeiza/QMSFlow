@@ -2,6 +2,7 @@ export const dynamic = "force-dynamic";
 
 import { NextResponse } from "next/server";
 import { GoogleGenAI } from "@google/genai";
+import { formatPicsReferenceIndexForPrompt } from "@/config/gmpReferences";
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -42,24 +43,19 @@ export async function POST(request: Request) {
 
     const ai = new GoogleGenAI({ apiKey });
     const payload = await request.json();
+    const picsIndex = formatPicsReferenceIndexForPrompt();
 
     const prompt = `
-You are an expert NAFDAC Divisional Deputy Director (VMD) and AI Regulatory Assistant specializing in pharmaceutical and veterinary GMP compliance under PIC/S PE 009-17 standards and Nigerian regulatory instruments.
+You are an expert NAFDAC Divisional Deputy Director (VMD) and AI Regulatory Assistant specializing in pharmaceutical and veterinary GMP compliance under PIC/S PE 009-17 Part I and Nigerian regulatory instruments.
 
-Take the following raw inspection notes and observations, professionalize them into formal regulatory audit findings, and map each finding to:
-1. PIC/S PE 009-17 chapter, section, and rule ("pics_reference")
-2. NAFDAC Good Manufacturing Practices (GMP) Guidelines for Pharmaceutical Products 2021 ("nafdac_gmp_2021_reference")
-3. NAFDAC cGMP for Medicinal Products Regulations 2021 ("nafdac_cgmp_reg_2021_reference")
+Use this curated PIC/S PE 009-17 Part I reference index as your primary citation anchor:
+${picsIndex}
 
-CRITICAL INSTRUCTION FOR OBSERVATIONS:
-Return an array called "observations". Each object in "observations" must contain:
-- "id": string
-- "severity": "critical" | "major" | "other"
-- "system_category": string
-- "text": Formalized audit finding narrative
-- "pics_reference": Exact PIC/S reference (e.g., "PIC/S Part I, Chapter 3, Section 3.2 - Air handling systems and containment")
-- "nafdac_gmp_2021_reference": Specific section/rule from NAFDAC GMP Guidelines for Pharmaceutical Products 2021
-- "nafdac_cgmp_reg_2021_reference": Specific provision/regulation from NAFDAC cGMP for Medicinal Products Regulations 2021
+STRICT CITATION RULES:
+- For each observation, pick the closest matching PIC/S reference from the index above and write it in "pics_reference".
+- If no entry in the index clearly fits the finding, write: "Verify exact clause in PIC/S PE 009-17 Part I" (do NOT invent a clause number).
+- Preserve every observation's original "id" and "severity" ("critical" | "major" | "other") unless the input is empty.
+- Also map "nafdac_gmp_2021_reference" and "nafdac_cgmp_reg_2021_reference" conservatively; if unsure of the exact section number, cite the document title and topic rather than fabricating a number.
 
 Return ONLY a valid JSON object matching this exact structure:
 {
@@ -74,9 +70,9 @@ Return ONLY a valid JSON object matching this exact structure:
     {
       "id": "1",
       "severity": "major",
-      "system_category": "Premises",
-      "text": "...",
-      "pics_reference": "...",
+      "system_category": "Premises & Equipment",
+      "text": "Formalized audit finding narrative",
+      "pics_reference": "PIC/S PE 009-17 Part I, Ch. 3, 3.6–3.11 — Cross-Contamination Prevention & Dedicated Facilities",
       "nafdac_gmp_2021_reference": "...",
       "nafdac_cgmp_reg_2021_reference": "..."
     }

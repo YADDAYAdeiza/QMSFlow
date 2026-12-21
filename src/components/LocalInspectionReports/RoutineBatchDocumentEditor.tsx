@@ -9,6 +9,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   AlertCircle,
+  AlertTriangle,
 } from "lucide-react";
 import RecommendRoutineBatchButton from "@/components/LocalInspectionReports/RecommendRoutineBatchButton";
 
@@ -26,6 +27,10 @@ export interface RoutineDocumentScheduleItem {
   teamLeaderId: string;
   coInspectorIds: string[];
   traineeInspectorIds: string[];
+  reportId?: string | null;
+  reportDocNumber?: string | null;
+  reportUrl?: string | null;
+  reportHref?: string | null;
 }
 
 export interface RoutineInspectorPoolItem {
@@ -71,6 +76,9 @@ export default function RoutineBatchDocumentEditor({
   const [currentPointState, setCurrentPointState] = useState(currentPoint);
   const [remarks, setRemarks] = useState("");
   const [isSaving, setIsSaving] = useState(false);
+  const [pendingDateWarning, setPendingDateWarning] = useState<string | null>(
+    null
+  );
   const [message, setMessage] = useState<{
     type: "success" | "error";
     text: string;
@@ -92,6 +100,7 @@ export default function RoutineBatchDocumentEditor({
     value: RoutineDocumentScheduleItem[K]
   ) => {
     setMessage(null);
+    setPendingDateWarning(null);
     setRows((prev) =>
       prev.map((row) =>
         row.scheduleId === scheduleId ? { ...row, [field]: value } : row
@@ -105,6 +114,7 @@ export default function RoutineBatchDocumentEditor({
     inspectorId: string
   ) => {
     setMessage(null);
+    setPendingDateWarning(null);
     setRows((prev) =>
       prev.map((row) => {
         if (row.scheduleId !== scheduleId) return row;
@@ -119,10 +129,11 @@ export default function RoutineBatchDocumentEditor({
 
   const removeRow = (scheduleId: string) => {
     setMessage(null);
+    setPendingDateWarning(null);
     setRows((prev) => prev.filter((row) => row.scheduleId !== scheduleId));
   };
 
-  const handleSave = async () => {
+  const handleSave = async (bypassDateWarning = false) => {
     setMessage(null);
     if (rows.length === 0) {
       setMessage({
@@ -149,6 +160,27 @@ export default function RoutineBatchDocumentEditor({
       }
     }
 
+    const anomalousRows = rows.filter(
+      (row) =>
+        row.nextInspectionDate &&
+        row.scheduledDate &&
+        row.nextInspectionDate < row.scheduledDate
+    );
+
+    if (anomalousRows.length > 0 && !bypassDateWarning) {
+      const summary = anomalousRows
+        .map(
+          (r) =>
+            `${r.companyName} (Next: ${r.nextInspectionDate} < Scheduled: ${r.scheduledDate})`
+        )
+        .join("; ");
+      setPendingDateWarning(
+        `Next inspection date is earlier than the scheduled inspection date for: ${summary}. Adjust the date(s) or confirm to save anyway.`
+      );
+      return;
+    }
+
+    setPendingDateWarning(null);
     setIsSaving(true);
     try {
       const updates = rows.map((row) => {
@@ -166,7 +198,11 @@ export default function RoutineBatchDocumentEditor({
           }
         }
         for (const id of row.traineeInspectorIds) {
-          if (id && id !== row.teamLeaderId && !row.coInspectorIds.includes(id)) {
+          if (
+            id &&
+            id !== row.teamLeaderId &&
+            !row.coInspectorIds.includes(id)
+          ) {
             inspectors.push({ inspectorId: id, role: "TRAINEE_INSPECTOR" });
           }
         }
@@ -253,7 +289,7 @@ export default function RoutineBatchDocumentEditor({
           {!locked && (
             <button
               type="button"
-              onClick={handleSave}
+              onClick={() => handleSave(false)}
               disabled={isSaving}
               className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-emerald-600 hover:bg-emerald-700 disabled:bg-slate-300 text-white text-xs font-bold cursor-pointer"
             >
@@ -288,6 +324,32 @@ export default function RoutineBatchDocumentEditor({
           </button>
         </div>
       </div>
+
+      {pendingDateWarning && (
+        <div className="print:hidden p-3.5 rounded-lg border border-amber-300 bg-amber-50 text-amber-900 text-xs flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-start gap-2">
+            <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5 text-amber-700" />
+            <span className="font-medium">{pendingDateWarning}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setPendingDateWarning(null)}
+              className="px-2.5 py-1 rounded border border-amber-400 bg-white hover:bg-amber-100 font-semibold cursor-pointer"
+            >
+              Cancel
+            </button>
+            <button
+              type="button"
+              disabled={isSaving}
+              onClick={() => handleSave(true)}
+              className="px-3 py-1 rounded bg-amber-700 hover:bg-amber-800 text-white font-bold cursor-pointer"
+            >
+              Save Anyway
+            </button>
+          </div>
+        </div>
+      )}
 
       {message && (
         <div
@@ -385,8 +447,8 @@ export default function RoutineBatchDocumentEditor({
                 <th className="border border-slate-400 p-2 text-left w-36">
                   Inspection Type
                 </th>
-                <th className="border border-slate-400 p-2 text-center w-32">
-                  Date
+                <th className="border border-slate-400 p-2 text-center w-36">
+                  Dates
                 </th>
                 <th className="border border-slate-400 p-2 text-left w-56">
                   Inspection Team
@@ -399,13 +461,16 @@ export default function RoutineBatchDocumentEditor({
                     Del
                   </th>
                 )}
+                <th className="border border-slate-400 p-2 text-center w-32">
+                  Uploaded Report
+                </th>
               </tr>
             </thead>
             <tbody>
               {rows.length === 0 ? (
                 <tr>
                   <td
-                    colSpan={locked ? 7 : 8}
+                    colSpan={locked ? 8 : 9}
                     className="border border-slate-400 p-6 text-center text-slate-500"
                   >
                     No facilities in this routine batch.
@@ -420,6 +485,11 @@ export default function RoutineBatchDocumentEditor({
                   const traineeNames = row.traineeInspectorIds
                     .map((id) => inspectorMap.get(id)?.full_name)
                     .filter(Boolean);
+                  const isDateOrderInvalid = Boolean(
+                    row.nextInspectionDate &&
+                      row.scheduledDate &&
+                      row.nextInspectionDate < row.scheduledDate
+                  );
 
                   return (
                     <tr key={row.scheduleId} className="align-top">
@@ -465,23 +535,59 @@ export default function RoutineBatchDocumentEditor({
                           </>
                         )}
                       </td>
-                      <td className="border border-slate-400 p-2 text-center font-mono">
+                      <td className="border border-slate-400 p-2 text-center font-mono space-y-1.5">
                         {locked ? (
-                          row.scheduledDate
+                          <div className="space-y-1">
+                            <div>{row.scheduledDate}</div>
+                            {row.nextInspectionDate && (
+                              <div className="text-[10px] text-slate-500">
+                                Next: {row.nextInspectionDate}
+                              </div>
+                            )}
+                          </div>
                         ) : (
                           <>
-                            <input
-                              type="date"
-                              value={row.scheduledDate}
-                              onChange={(e) =>
-                                updateRow(
-                                  row.scheduleId,
-                                  "scheduledDate",
-                                  e.target.value
-                                )
-                              }
-                              className="print:hidden w-full border border-slate-300 rounded px-1 py-1 text-[11px]"
-                            />
+                            <div className="print:hidden space-y-1 text-left">
+                              <span className="block text-[9px] font-sans font-bold uppercase text-slate-500">
+                                Scheduled
+                              </span>
+                              <input
+                                type="date"
+                                value={row.scheduledDate}
+                                onChange={(e) =>
+                                  updateRow(
+                                    row.scheduleId,
+                                    "scheduledDate",
+                                    e.target.value
+                                  )
+                                }
+                                className="w-full border border-slate-300 rounded px-1 py-1 text-[11px]"
+                              />
+                              <span className="block text-[9px] font-sans font-bold uppercase text-slate-500 pt-0.5">
+                                Next Inspection
+                              </span>
+                              <input
+                                type="date"
+                                value={row.nextInspectionDate || ""}
+                                onChange={(e) =>
+                                  updateRow(
+                                    row.scheduleId,
+                                    "nextInspectionDate",
+                                    e.target.value || null
+                                  )
+                                }
+                                className={`w-full border rounded px-1 py-1 text-[11px] ${
+                                  isDateOrderInvalid
+                                    ? "border-amber-500 bg-amber-50 text-amber-900"
+                                    : "border-slate-300"
+                                }`}
+                              />
+                              {isDateOrderInvalid && (
+                                <span className="block text-[9px] font-sans font-semibold text-amber-700">
+                                  Earlier than scheduled
+                                </span>
+                              )}
+                            </div>
                             <span className="hidden print:inline">
                               {row.scheduledDate}
                             </span>
@@ -627,6 +733,41 @@ export default function RoutineBatchDocumentEditor({
                           </button>
                         </td>
                       )}
+                      <td className="border border-slate-400 p-2 text-center">
+                        {row.reportHref ? (
+                          <div className="space-y-0.5">
+                            <a
+                              href={row.reportHref}
+                              target={row.reportUrl ? "_blank" : undefined}
+                              rel={
+                                row.reportUrl ? "noopener noreferrer" : undefined
+                              }
+                              className="text-emerald-700 hover:underline font-semibold break-all"
+                            >
+                              {row.reportDocNumber || "View Report"}
+                            </a>
+                            <div className="text-[10px] text-slate-500">
+                              Uploaded
+                            </div>
+                          </div>
+                        ) : (
+                          <div className="space-y-1">
+                            <span className="inline-block px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-50 text-amber-700 border border-amber-200">
+                              No Report Yet
+                            </span>
+                            {isApproved && (
+                              <div className="print:hidden">
+                                <Link
+                                  href={`/LocalInspectionReports/routine-workspace/${row.scheduleId}`}
+                                  className="text-[10px] text-indigo-600 hover:underline font-semibold"
+                                >
+                                  Start / Upload
+                                </Link>
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </td>
                     </tr>
                   );
                 })
