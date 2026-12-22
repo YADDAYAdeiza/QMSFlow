@@ -23,11 +23,15 @@ const BASE_CHECKLIST_TEMPLATE = {
   vicinity_assessment: "",
   vicinity_assessment_html: "",
   lead_inspector: "",
+  lead_inspector_id: "",
   co_inspectors: [] as string[],
   trainees: [] as string[],
   signed_inspectors: [] as string[],
   signatures: {} as Record<string, string>,
   user_signatures: {} as Record<string, string>,
+  signatures_by_id: {} as Record<string, string>,
+  user_signatures_by_id: {} as Record<string, string>,
+  inspector_ids_by_name: {} as Record<string, string>,
   historical_baseline: {
     prev_date_type: "",
     prev_team: "",
@@ -133,6 +137,60 @@ const normalizeSignatureMap = (snapshot: any): Record<string, string> => {
   return merged;
 };
 
+const normalizeIdSignatureMap = (snapshot: any): Record<string, string> => {
+  const merged: Record<string, string> = {};
+  const sources = [snapshot?.signatures_by_id, snapshot?.user_signatures_by_id];
+  for (const src of sources) {
+    if (!src || typeof src !== "object") continue;
+    for (const [id, value] of Object.entries(src)) {
+      const cleanId = String(id || "").trim();
+      if (cleanId && typeof value === "string" && value.trim()) {
+        merged[cleanId] = value.trim();
+      }
+    }
+  }
+  return merged;
+};
+
+const normalizeIdsByNameMap = (snapshot: any): Record<string, string> => {
+  const merged: Record<string, string> = {};
+  const src = snapshot?.inspector_ids_by_name;
+  if (!src || typeof src !== "object") return merged;
+  for (const [key, value] of Object.entries(src)) {
+    const normKey = normalizeNameKey(key);
+    const cleanId = String(value || "").trim();
+    if (normKey && cleanId) {
+      merged[normKey] = cleanId;
+    }
+  }
+  return merged;
+};
+
+const syncCardSignatureInHtml = (
+  html: string,
+  cardName: string,
+  signatureUrl: string,
+  signed: boolean
+): string => {
+  if (!html || !cardName || !signatureUrl) return html;
+  const escapedName = cardName.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const tdRegex = new RegExp(
+    `(<td[^>]*data-card-name="${escapedName}"[\\s\\S]*?<img[^>]*src=")([^"]*)("[^>]*data-signed=")([^"]*)(")`,
+    "i"
+  );
+  if (tdRegex.test(html)) {
+    return html.replace(
+      tdRegex,
+      `$1${signatureUrl}$3${signed ? "true" : "false"}$5`
+    );
+  }
+  const srcOnlyRegex = new RegExp(
+    `(<td[^>]*data-card-name="${escapedName}"[\\s\\S]*?<img[^>]*src=")([^"]*)(")`,
+    "i"
+  );
+  return html.replace(srcOnlyRegex, `$1${signatureUrl}$3`);
+};
+
 const HTML_PAIRED_TEXT_KEYS: Record<string, string> = {
   vicinity_assessment_html: "vicinity_assessment",
   pqs_notes_html: "pqs_notes",
@@ -175,6 +233,18 @@ const mergeSnapshotPreservingHtml = (prevSnap: any, incomingSnap: any, canonical
   const mergedSignatures: Record<string, string> = { ...prevSigs, ...incSigs };
   merged.signatures = mergedSignatures;
   merged.user_signatures = mergedSignatures;
+
+  const prevSigsById = normalizeIdSignatureMap(basePrev);
+  const incSigsById = normalizeIdSignatureMap(baseInc);
+  const mergedSigsById: Record<string, string> = { ...prevSigsById, ...incSigsById };
+  merged.signatures_by_id = mergedSigsById;
+  merged.user_signatures_by_id = mergedSigsById;
+
+  const mergedIdsByName: Record<string, string> = {
+    ...normalizeIdsByNameMap(basePrev),
+    ...normalizeIdsByNameMap(baseInc),
+  };
+  merged.inspector_ids_by_name = mergedIdsByName;
 
   for (const [htmlKey, textKey] of Object.entries(HTML_PAIRED_TEXT_KEYS)) {
     const prevHtml = basePrev[htmlKey];
@@ -269,6 +339,8 @@ export default function GMPReportWorkspace({
       ? base.signed_inspectors.map(normalizeNameKey).filter(Boolean)
       : [];
     const normalizedSigs = normalizeSignatureMap(base);
+    const normalizedSigsById = normalizeIdSignatureMap(base);
+    const normalizedIdsByName = normalizeIdsByNameMap(base);
 
     return {
       ...BASE_CHECKLIST_TEMPLATE,
@@ -280,6 +352,9 @@ export default function GMPReportWorkspace({
       signed_inspectors: resolvedSigned,
       signatures: normalizedSigs,
       user_signatures: normalizedSigs,
+      signatures_by_id: normalizedSigsById,
+      user_signatures_by_id: normalizedSigsById,
+      inspector_ids_by_name: normalizedIdsByName,
     };
   });
 
@@ -361,7 +436,7 @@ export default function GMPReportWorkspace({
         };
 
         const mappedStaff = rawList.map((user: any) => ({
-          id: user.id,
+          id: String(user.id || "").trim(),
           name: String(user.name || "").trim(),
           email: user.email,
           division: normalizeDivision(user.division),
@@ -375,18 +450,38 @@ export default function GMPReportWorkspace({
         setStaffDirectory(mappedStaff);
 
         const directorySigMap: Record<string, string> = {};
+        const directorySigById: Record<string, string> = {};
+        const directoryIdsByName: Record<string, string> = {};
+
         for (const staff of mappedStaff) {
           const normName = normalizeNameKey(staff.name);
+          if (normName && staff.id) {
+            directoryIdsByName[normName] = staff.id;
+          }
+          if (staff.id && staff.signatureUrl) {
+            directorySigById[staff.id] = staff.signatureUrl;
+          }
           if (normName && staff.signatureUrl) {
             directorySigMap[normName] = staff.signatureUrl;
           }
         }
 
-        if (Object.keys(directorySigMap).length > 0) {
+        if (Object.keys(directorySigById).length > 0 || Object.keys(directorySigMap).length > 0) {
           setChecklistSnapshot((prev: any) => {
+            const currentSigs = normalizeSignatureMap(prev);
+            const currentSigsById = normalizeIdSignatureMap(prev);
             const next = mergeSnapshotPreservingHtml(
               prev,
-              { signatures: directorySigMap, user_signatures: directorySigMap },
+              {
+                signatures: { ...currentSigs, ...directorySigMap },
+                user_signatures: { ...currentSigs, ...directorySigMap },
+                signatures_by_id: { ...currentSigsById, ...directorySigById },
+                user_signatures_by_id: { ...currentSigsById, ...directorySigById },
+                inspector_ids_by_name: {
+                  ...normalizeIdsByNameMap(prev),
+                  ...directoryIdsByName,
+                },
+              },
               resolvedApplicationType
             );
             latestSnapshotRef.current = next;
@@ -454,6 +549,8 @@ export default function GMPReportWorkspace({
     try {
       const currentReportHtml = reportHtml || mergedPayload?.compiledReportHtml || "";
       const normalizedSignatures = normalizeSignatureMap(mergedPayload);
+      const normalizedSignaturesById = normalizeIdSignatureMap(mergedPayload);
+      const normalizedIdsByName = normalizeIdsByNameMap(mergedPayload);
 
       const snapshotToPersist = {
         ...mergedPayload,
@@ -463,6 +560,9 @@ export default function GMPReportWorkspace({
           : [],
         signatures: normalizedSignatures,
         user_signatures: normalizedSignatures,
+        signatures_by_id: normalizedSignaturesById,
+        user_signatures_by_id: normalizedSignaturesById,
+        inspector_ids_by_name: normalizedIdsByName,
         compiledReportHtml: currentReportHtml,
       };
 
@@ -514,77 +614,63 @@ export default function GMPReportWorkspace({
     }
   };
 
-  const handleClientSignDocument = () => {
+  const handleClientSignDocument = async () => {
     if (currentStep !== "STAFF_TECHNICAL_REVIEW") return;
     const currentUserName = normalizeNameKey(expectedUserRaw);
+    const cleanUserId = String(activeUserId || "").trim();
+
+    const currentSnap = latestSnapshotRef.current || {};
+    const idsByName = normalizeIdsByNameMap(currentSnap);
 
     const structuredContainer = document.querySelector(".max-w-4xl.mx-auto");
     const editorContainer = document.querySelector(".ProseMirror");
 
     let matchedCardName: string | null = null;
 
-    if (structuredContainer) {
-      const signatureCards = structuredContainer.querySelectorAll("[data-card-name]");
-      for (const card of Array.from(signatureCards)) {
+    const findExactCard = (root: Element | null): string | null => {
+      if (!root) return null;
+      const cards = Array.from(root.querySelectorAll("[data-card-name]"));
+      for (const card of cards) {
         const cardName = normalizeNameKey(card.getAttribute("data-card-name"));
+        const cardId = String(card.getAttribute("data-inspector-id") || "").trim();
         if (
-          cardName &&
-          (cardName.includes(currentUserName) || currentUserName.includes(cardName))
+          (cleanUserId && cardId && cardId === cleanUserId) ||
+          (cleanUserId && idsByName[cardName] === cleanUserId) ||
+          (currentUserName && cardName === currentUserName)
         ) {
-          matchedCardName = cardName;
-          break;
+          return cardName;
         }
       }
-    }
+      return null;
+    };
 
-    if (!matchedCardName && editorContainer) {
-      const cells = editorContainer.querySelectorAll("td");
-      for (const td of Array.from(cells)) {
-        const cardName = normalizeNameKey(td.getAttribute("data-card-name"));
-        if (
-          cardName &&
-          (cardName.includes(currentUserName) || currentUserName.includes(cardName))
-        ) {
-          matchedCardName = cardName;
-          break;
-        }
-      }
-    }
+    matchedCardName = findExactCard(structuredContainer) || findExactCard(editorContainer);
 
-    // Trainee / inspector fallback: if the user is listed in trainees/trainee_inspectors or staffDirectory
-    // even if DOM matching missed, still allow toggling their signature.
     if (!matchedCardName) {
-      const currentSnapForFallback = latestSnapshotRef.current || {};
       const traineeList = parseInitialList(
-        currentSnapForFallback.trainees ||
-          currentSnapForFallback.trainee_inspectors ||
-          traineeInspectors
+        currentSnap.trainees || currentSnap.trainee_inspectors || traineeInspectors
       ).map(normalizeNameKey);
-      const coList = parseInitialList(
-        currentSnapForFallback.co_inspectors || coInspectors
-      ).map(normalizeNameKey);
-      const leadNorm = normalizeNameKey(
-        currentSnapForFallback.lead_inspector || leadInspectorName
+      const coList = parseInitialList(currentSnap.co_inspectors || coInspectors).map(
+        normalizeNameKey
       );
+      const leadNorm = normalizeNameKey(currentSnap.lead_inspector || leadInspectorName);
 
       const candidateNames = [leadNorm, ...coList, ...traineeList].filter(Boolean);
-      const matchedRosterName = candidateNames.find(
-        (n) => n === currentUserName || n.includes(currentUserName) || currentUserName.includes(n)
-      );
-
-      if (matchedRosterName) {
-        matchedCardName = matchedRosterName;
-      }
+      matchedCardName =
+        candidateNames.find(
+          (n) =>
+            (cleanUserId && idsByName[n] === cleanUserId) ||
+            (currentUserName && n === currentUserName)
+        ) || null;
     }
 
     if (!matchedCardName) {
       alert(
-        `Could not locate a signature block matching user "${expectedUserRaw}". Ensure your name matches the Lead, Co-Inspector, or Trainee field in Step 1.`
+        `Could not locate an exact signature block matching "${expectedUserRaw}". Ensure your name/ID matches the Lead, Co-Inspector, or Trainee roster.`
       );
       return;
     }
 
-    const currentSnap = latestSnapshotRef.current || {};
     const existingSigned: string[] = Array.isArray(currentSnap.signed_inspectors)
       ? currentSnap.signed_inspectors.map(normalizeNameKey).filter(Boolean)
       : [];
@@ -595,33 +681,47 @@ export default function GMPReportWorkspace({
       : [...existingSigned, matchedCardName];
 
     const matchedStaff = staffDirectory.find((s) => {
+      const staffId = String(s.id || "").trim();
       const staffNorm = normalizeNameKey(s.name);
       return (
-        staffNorm === matchedCardName ||
-        staffNorm === currentUserName ||
-        (staffNorm &&
-          (matchedCardName!.includes(staffNorm) || staffNorm.includes(matchedCardName!)))
+        (cleanUserId && staffId === cleanUserId) ||
+        (idsByName[matchedCardName!] && staffId === idsByName[matchedCardName!]) ||
+        (staffNorm && staffNorm === matchedCardName)
       );
     });
 
+    const targetId = String(matchedStaff?.id || cleanUserId || idsByName[matchedCardName] || "").trim();
     const existingSigMap = normalizeSignatureMap(currentSnap);
+    const existingSigById = normalizeIdSignatureMap(currentSnap);
+
     const resolvedSigUrl =
       matchedStaff?.signatureUrl ||
+      (targetId ? existingSigById[targetId] : "") ||
       existingSigMap[matchedCardName] ||
-      existingSigMap[currentUserName] ||
       "";
 
     const nextSignatures: Record<string, string> = { ...existingSigMap };
+    const nextSignaturesById: Record<string, string> = { ...existingSigById };
+    const nextIdsByName: Record<string, string> = {
+      ...idsByName,
+      ...(targetId ? { [matchedCardName]: targetId } : {}),
+    };
+
     if (resolvedSigUrl) {
       nextSignatures[matchedCardName] = resolvedSigUrl;
-      if (currentUserName) {
-        nextSignatures[currentUserName] = resolvedSigUrl;
+      if (targetId) {
+        nextSignaturesById[targetId] = resolvedSigUrl;
       }
     }
 
-    const freshHtml = editorContainer ? editorContainer.innerHTML : reportHtml || "";
-    if (editorContainer) {
-      setReportHtml(freshHtml);
+    const baseHtml = editorContainer ? editorContainer.innerHTML : reportHtml || currentSnap.compiledReportHtml || "";
+    const syncedHtml =
+      baseHtml && resolvedSigUrl
+        ? syncCardSignatureInHtml(baseHtml, matchedCardName, resolvedSigUrl, !alreadySigned)
+        : baseHtml;
+
+    if (syncedHtml) {
+      setReportHtml(syncedHtml);
     }
 
     const updatedSnapshot = mergeSnapshotPreservingHtml(
@@ -630,14 +730,17 @@ export default function GMPReportWorkspace({
         signed_inspectors: nextSignedInspectors,
         signatures: nextSignatures,
         user_signatures: nextSignatures,
-        ...(freshHtml ? { compiledReportHtml: freshHtml } : {}),
+        signatures_by_id: nextSignaturesById,
+        user_signatures_by_id: nextSignaturesById,
+        inspector_ids_by_name: nextIdsByName,
+        ...(syncedHtml ? { compiledReportHtml: syncedHtml } : {}),
       },
       resolvedApplicationType
     );
 
     latestSnapshotRef.current = updatedSnapshot;
     setChecklistSnapshot(updatedSnapshot);
-    handleSaveDraft(updatedSnapshot, true);
+    await handleSaveDraft(updatedSnapshot, true);
 
     alert(
       alreadySigned
@@ -659,16 +762,22 @@ export default function GMPReportWorkspace({
       latestSnapshotRef.current = mergedPayload;
 
       const normalizedSignatures = normalizeSignatureMap(mergedPayload);
+      const normalizedSignaturesById = normalizeIdSignatureMap(mergedPayload);
+      const normalizedIdsByName = normalizeIdsByNameMap(mergedPayload);
+      const leadNorm = normalizeNameKey(mergedPayload.lead_inspector);
+      const leadId = String(
+        mergedPayload.lead_inspector_id || normalizedIdsByName[leadNorm] || ""
+      ).trim();
+
       const leadSignature =
+        (leadId ? normalizedSignaturesById[leadId] : "") ||
+        normalizedSignatures[leadNorm] ||
         mergedPayload.lead_signature_url ||
         mergedPayload.leadSignatureUrl ||
-        normalizedSignatures[normalizeNameKey(mergedPayload.lead_inspector)] ||
         "";
 
       const dddSignature =
-        mergedPayload.ddd_signature_url ||
-        mergedPayload.dddSignatureUrl ||
-        "";
+        mergedPayload.ddd_signature_url || mergedPayload.dddSignatureUrl || "";
 
       const res = await fetch("/api/LocalInspectionReports/generate", {
         method: "POST",
@@ -691,6 +800,9 @@ export default function GMPReportWorkspace({
           divisional_deputy_director_signature_url: dddSignature,
           signatures: normalizedSignatures,
           user_signatures: normalizedSignatures,
+          signatures_by_id: normalizedSignaturesById,
+          user_signatures_by_id: normalizedSignaturesById,
+          inspector_ids_by_name: normalizedIdsByName,
         }),
       });
 
@@ -705,6 +817,9 @@ export default function GMPReportWorkspace({
             compiledReportHtml: finalReportHtml,
             signatures: normalizedSignatures,
             user_signatures: normalizedSignatures,
+            signatures_by_id: normalizedSignaturesById,
+            user_signatures_by_id: normalizedSignaturesById,
+            inspector_ids_by_name: normalizedIdsByName,
           },
           resolvedApplicationType
         );
@@ -972,7 +1087,6 @@ export default function GMPReportWorkspace({
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
-      {/* Off-screen fallback snapshot so DIRECTOR_FINAL_SIGN_OFF can export the Structured Report from any tab */}
       {activeDocTab !== "STRUCTURED" && (
         <div
           id="gmp-structured-report-print-fallback"
@@ -988,7 +1102,6 @@ export default function GMPReportWorkspace({
         </div>
       )}
 
-      {/* Header Panel */}
       <div className="bg-white rounded-xl shadow-sm border border-slate-200 overflow-hidden mb-6">
         <div className="p-6 border-b border-slate-100 bg-gradient-to-r from-slate-900 to-slate-800 text-white">
           <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
@@ -1038,7 +1151,6 @@ export default function GMPReportWorkspace({
           </div>
         </div>
 
-        {/* Content Layout Grid */}
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6 p-6 bg-slate-50">
           <div className="lg:col-span-2 space-y-6">
             <div className="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden mb-6">
