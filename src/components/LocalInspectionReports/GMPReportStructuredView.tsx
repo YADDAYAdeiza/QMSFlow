@@ -45,7 +45,7 @@ const DEFAULT_REFERENCES = [
 
 const parseList = (val: any): string[] => {
   if (Array.isArray(val)) {
-    return val.filter((v) => typeof v === "string" && v.trim().length > 0);
+    return val.filter((v) => typeof v === "string" && v.trim().length > 0).map((v) => v.trim());
   }
   if (typeof val === "string" && val.trim()) {
     return val
@@ -54,6 +54,26 @@ const parseList = (val: any): string[] => {
       .filter(Boolean);
   }
   return [];
+};
+
+const normalizeName = (val: any): string => String(val || "").trim().toLowerCase();
+
+const resolveSignatureUrl = (
+  sigMap: Record<string, any> | undefined,
+  name: string,
+  extraKeys: string[] = []
+): string | undefined => {
+  if (!sigMap || typeof sigMap !== "object") return undefined;
+  const candidates = [normalizeName(name), ...extraKeys.map(normalizeName)].filter(Boolean);
+
+  for (const [rawKey, rawVal] of Object.entries(sigMap)) {
+    if (typeof rawVal !== "string" || !rawVal.trim()) continue;
+    const normKey = normalizeName(rawKey);
+    if (candidates.includes(normKey)) {
+      return rawVal.trim();
+    }
+  }
+  return undefined;
 };
 
 const escapeHtml = (str: string): string =>
@@ -399,7 +419,7 @@ function EditableNarrativeBlock({
 
 const isCardSigned = (signedInspectors: string[], normalizedCardName: string): boolean => {
   return signedInspectors.some((signedName) => {
-    const cleanSigned = String(signedName || "").trim().toLowerCase();
+    const cleanSigned = normalizeName(signedName);
     if (!cleanSigned || !normalizedCardName) return false;
     return (
       cleanSigned === normalizedCardName ||
@@ -430,7 +450,7 @@ export default function GMPReportStructuredView({
   const activitiesCarriedOut = parseList(data.activities_carried_out);
   const personnelMet = Array.isArray(data.personnel_met) ? data.personnel_met : [];
   const signedInspectors: string[] = Array.isArray(data.signed_inspectors)
-    ? data.signed_inspectors.map((s: any) => String(s).trim().toLowerCase()).filter(Boolean)
+    ? data.signed_inspectors.map(normalizeName).filter(Boolean)
     : [];
 
   const customSections: CustomSectionRow[] = Array.isArray(data.custom_sections)
@@ -573,7 +593,12 @@ export default function GMPReportStructuredView({
   const leadInspectorName = data.lead_inspector?.trim();
   const coInspectorsList = parseList(data.co_inspectors);
   const traineesList = parseList(data.trainees || data.trainee_inspectors);
-  const userSignaturesMap = data.user_signatures || data.signatures || {};
+  const userSignaturesMap = {
+    ...(data.signatures && typeof data.signatures === "object" ? data.signatures : {}),
+    ...(data.user_signatures && typeof data.user_signatures === "object"
+      ? data.user_signatures
+      : {}),
+  };
 
   const signatureCards: Array<{ name: string; role: string; signatureUrl?: string }> = [];
 
@@ -581,21 +606,25 @@ export default function GMPReportStructuredView({
     signatureCards.push({
       name: leadInspectorName,
       role: "Lead Inspector, VMAP/IRSD",
-      signatureUrl: userSignaturesMap[leadInspectorName] || userSignaturesMap["lead_inspector"],
+      signatureUrl: resolveSignatureUrl(userSignaturesMap, leadInspectorName, [
+        "lead_inspector",
+        data.lead_inspector_signature_url,
+        data.lead_signature_url,
+      ]),
     });
   }
   coInspectorsList.forEach((name) => {
     signatureCards.push({
       name,
       role: "Co-Inspector, VMAP",
-      signatureUrl: userSignaturesMap[name],
+      signatureUrl: resolveSignatureUrl(userSignaturesMap, name),
     });
   });
   traineesList.forEach((name) => {
     signatureCards.push({
       name,
       role: "Trainee Inspector / Observer",
-      signatureUrl: userSignaturesMap[name],
+      signatureUrl: resolveSignatureUrl(userSignaturesMap, name),
     });
   });
 
@@ -958,7 +987,7 @@ export default function GMPReportStructuredView({
         <p className="font-bold uppercase mb-4 text-[11px]">Signatures and Date</p>
         <div className="grid grid-cols-2 gap-6 pt-2 items-end">
           {signatureCards.map((sig, idx) => {
-            const normalizedCardName = sig.name.trim().toLowerCase();
+            const normalizedCardName = normalizeName(sig.name);
             const cardSigned = isCardSigned(signedInspectors, normalizedCardName);
 
             return (

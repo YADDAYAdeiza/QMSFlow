@@ -26,6 +26,8 @@ const BASE_CHECKLIST_TEMPLATE = {
   co_inspectors: [] as string[],
   trainees: [] as string[],
   signed_inspectors: [] as string[],
+  signatures: {} as Record<string, string>,
+  user_signatures: {} as Record<string, string>,
   historical_baseline: {
     prev_date_type: "",
     prev_team: "",
@@ -103,6 +105,8 @@ const formatDeskTitle = (title?: string) => {
   return title.replace(/DDD/g, "Divisional Deputy Director");
 };
 
+const normalizeNameKey = (val: any): string => String(val || "").trim().toLowerCase();
+
 const parseInitialList = (val: any): string[] => {
   if (Array.isArray(val)) return val.map((v) => String(v).trim()).filter(Boolean);
   if (typeof val === "string" && val.trim()) {
@@ -112,6 +116,21 @@ const parseInitialList = (val: any): string[] => {
       .filter(Boolean);
   }
   return [];
+};
+
+const normalizeSignatureMap = (snapshot: any): Record<string, string> => {
+  const merged: Record<string, string> = {};
+  const sources = [snapshot?.signatures, snapshot?.user_signatures];
+  for (const src of sources) {
+    if (!src || typeof src !== "object") continue;
+    for (const [key, value] of Object.entries(src)) {
+      const normKey = normalizeNameKey(key);
+      if (normKey && typeof value === "string" && value.trim()) {
+        merged[normKey] = value.trim();
+      }
+    }
+  }
+  return merged;
 };
 
 const HTML_PAIRED_TEXT_KEYS: Record<string, string> = {
@@ -144,12 +163,18 @@ const mergeSnapshotPreservingHtml = (prevSnap: any, incomingSnap: any, canonical
   }
 
   if (Array.isArray(baseInc.signed_inspectors)) {
-    merged.signed_inspectors = baseInc.signed_inspectors;
+    merged.signed_inspectors = baseInc.signed_inspectors.map(normalizeNameKey).filter(Boolean);
   } else if (Array.isArray(basePrev.signed_inspectors)) {
-    merged.signed_inspectors = basePrev.signed_inspectors;
+    merged.signed_inspectors = basePrev.signed_inspectors.map(normalizeNameKey).filter(Boolean);
   } else {
     merged.signed_inspectors = [];
   }
+
+  const prevSigs = normalizeSignatureMap(basePrev);
+  const incSigs = normalizeSignatureMap(baseInc);
+  const mergedSignatures: Record<string, string> = { ...prevSigs, ...incSigs };
+  merged.signatures = mergedSignatures;
+  merged.user_signatures = mergedSignatures;
 
   for (const [htmlKey, textKey] of Object.entries(HTML_PAIRED_TEXT_KEYS)) {
     const prevHtml = basePrev[htmlKey];
@@ -235,14 +260,15 @@ export default function GMPReportWorkspace({
 
   const [checklistSnapshot, setChecklistSnapshot] = useState<any>(() => {
     const base = initialChecklistSnapshot || BASE_CHECKLIST_TEMPLATE;
-    const resolvedLead = base.lead_inspector || leadInspectorName || "";
+    const resolvedLead = String(base.lead_inspector || leadInspectorName || "").trim();
     const resolvedCo = parseInitialList(base.co_inspectors || coInspectors);
     const resolvedTrainees = parseInitialList(
       base.trainees || base.trainee_inspectors || traineeInspectors
     );
     const resolvedSigned = Array.isArray(base.signed_inspectors)
-      ? base.signed_inspectors.map((s: any) => String(s).trim().toLowerCase()).filter(Boolean)
+      ? base.signed_inspectors.map(normalizeNameKey).filter(Boolean)
       : [];
+    const normalizedSigs = normalizeSignatureMap(base);
 
     return {
       ...BASE_CHECKLIST_TEMPLATE,
@@ -252,6 +278,8 @@ export default function GMPReportWorkspace({
       co_inspectors: resolvedCo,
       trainees: resolvedTrainees,
       signed_inspectors: resolvedSigned,
+      signatures: normalizedSigs,
+      user_signatures: normalizedSigs,
     };
   });
 
@@ -334,16 +362,37 @@ export default function GMPReportWorkspace({
 
         const mappedStaff = rawList.map((user: any) => ({
           id: user.id,
-          name: user.name,
+          name: String(user.name || "").trim(),
           email: user.email,
           division: normalizeDivision(user.division),
           role: user.role,
+          signatureUrl: String(user.signature_url || user.signatureUrl || "").trim(),
           isAvailable: user.is_available,
           statusLabel: user.status_label,
           availabilityStatus: user.availability_status,
         }));
 
         setStaffDirectory(mappedStaff);
+
+        const directorySigMap: Record<string, string> = {};
+        for (const staff of mappedStaff) {
+          const normName = normalizeNameKey(staff.name);
+          if (normName && staff.signatureUrl) {
+            directorySigMap[normName] = staff.signatureUrl;
+          }
+        }
+
+        if (Object.keys(directorySigMap).length > 0) {
+          setChecklistSnapshot((prev: any) => {
+            const next = mergeSnapshotPreservingHtml(
+              prev,
+              { signatures: directorySigMap, user_signatures: directorySigMap },
+              resolvedApplicationType
+            );
+            latestSnapshotRef.current = next;
+            return next;
+          });
+        }
       } catch (err) {
         console.error("Error fetching live staff directory:", err);
       } finally {
@@ -352,7 +401,7 @@ export default function GMPReportWorkspace({
     }
 
     fetchStaffMembers();
-  }, [applicationId]);
+  }, [applicationId, resolvedApplicationType]);
 
   useEffect(() => {
     setStepEntryTime(Date.now());
@@ -404,13 +453,16 @@ export default function GMPReportWorkspace({
     setIsSavingDraft(true);
     try {
       const currentReportHtml = reportHtml || mergedPayload?.compiledReportHtml || "";
+      const normalizedSignatures = normalizeSignatureMap(mergedPayload);
 
       const snapshotToPersist = {
         ...mergedPayload,
         application_type: resolvedApplicationType || mergedPayload.application_type || "",
         signed_inspectors: Array.isArray(mergedPayload.signed_inspectors)
-          ? mergedPayload.signed_inspectors
+          ? mergedPayload.signed_inspectors.map(normalizeNameKey).filter(Boolean)
           : [],
+        signatures: normalizedSignatures,
+        user_signatures: normalizedSignatures,
         compiledReportHtml: currentReportHtml,
       };
 
@@ -464,7 +516,7 @@ export default function GMPReportWorkspace({
 
   const handleClientSignDocument = () => {
     if (currentStep !== "STAFF_TECHNICAL_REVIEW") return;
-    const currentUserName = expectedUserRaw.trim().toLowerCase();
+    const currentUserName = normalizeNameKey(expectedUserRaw);
 
     const structuredContainer = document.querySelector(".max-w-4xl.mx-auto");
     const editorContainer = document.querySelector(".ProseMirror");
@@ -474,7 +526,7 @@ export default function GMPReportWorkspace({
     if (structuredContainer) {
       const signatureCards = structuredContainer.querySelectorAll("[data-card-name]");
       for (const card of Array.from(signatureCards)) {
-        const cardName = (card.getAttribute("data-card-name") || "").trim().toLowerCase();
+        const cardName = normalizeNameKey(card.getAttribute("data-card-name"));
         if (
           cardName &&
           (cardName.includes(currentUserName) || currentUserName.includes(cardName))
@@ -488,7 +540,7 @@ export default function GMPReportWorkspace({
     if (!matchedCardName && editorContainer) {
       const cells = editorContainer.querySelectorAll("td");
       for (const td of Array.from(cells)) {
-        const cardName = (td.getAttribute("data-card-name") || "").trim().toLowerCase();
+        const cardName = normalizeNameKey(td.getAttribute("data-card-name"));
         if (
           cardName &&
           (cardName.includes(currentUserName) || currentUserName.includes(cardName))
@@ -496,6 +548,32 @@ export default function GMPReportWorkspace({
           matchedCardName = cardName;
           break;
         }
+      }
+    }
+
+    // Trainee / inspector fallback: if the user is listed in trainees/trainee_inspectors or staffDirectory
+    // even if DOM matching missed, still allow toggling their signature.
+    if (!matchedCardName) {
+      const currentSnapForFallback = latestSnapshotRef.current || {};
+      const traineeList = parseInitialList(
+        currentSnapForFallback.trainees ||
+          currentSnapForFallback.trainee_inspectors ||
+          traineeInspectors
+      ).map(normalizeNameKey);
+      const coList = parseInitialList(
+        currentSnapForFallback.co_inspectors || coInspectors
+      ).map(normalizeNameKey);
+      const leadNorm = normalizeNameKey(
+        currentSnapForFallback.lead_inspector || leadInspectorName
+      );
+
+      const candidateNames = [leadNorm, ...coList, ...traineeList].filter(Boolean);
+      const matchedRosterName = candidateNames.find(
+        (n) => n === currentUserName || n.includes(currentUserName) || currentUserName.includes(n)
+      );
+
+      if (matchedRosterName) {
+        matchedCardName = matchedRosterName;
       }
     }
 
@@ -508,13 +586,38 @@ export default function GMPReportWorkspace({
 
     const currentSnap = latestSnapshotRef.current || {};
     const existingSigned: string[] = Array.isArray(currentSnap.signed_inspectors)
-      ? currentSnap.signed_inspectors.map((s: any) => String(s).trim().toLowerCase()).filter(Boolean)
+      ? currentSnap.signed_inspectors.map(normalizeNameKey).filter(Boolean)
       : [];
 
     const alreadySigned = existingSigned.includes(matchedCardName);
     const nextSignedInspectors = alreadySigned
       ? existingSigned.filter((name) => name !== matchedCardName)
       : [...existingSigned, matchedCardName];
+
+    const matchedStaff = staffDirectory.find((s) => {
+      const staffNorm = normalizeNameKey(s.name);
+      return (
+        staffNorm === matchedCardName ||
+        staffNorm === currentUserName ||
+        (staffNorm &&
+          (matchedCardName!.includes(staffNorm) || staffNorm.includes(matchedCardName!)))
+      );
+    });
+
+    const existingSigMap = normalizeSignatureMap(currentSnap);
+    const resolvedSigUrl =
+      matchedStaff?.signatureUrl ||
+      existingSigMap[matchedCardName] ||
+      existingSigMap[currentUserName] ||
+      "";
+
+    const nextSignatures: Record<string, string> = { ...existingSigMap };
+    if (resolvedSigUrl) {
+      nextSignatures[matchedCardName] = resolvedSigUrl;
+      if (currentUserName) {
+        nextSignatures[currentUserName] = resolvedSigUrl;
+      }
+    }
 
     const freshHtml = editorContainer ? editorContainer.innerHTML : reportHtml || "";
     if (editorContainer) {
@@ -525,6 +628,8 @@ export default function GMPReportWorkspace({
       currentSnap,
       {
         signed_inspectors: nextSignedInspectors,
+        signatures: nextSignatures,
+        user_signatures: nextSignatures,
         ...(freshHtml ? { compiledReportHtml: freshHtml } : {}),
       },
       resolvedApplicationType
@@ -553,20 +658,17 @@ export default function GMPReportWorkspace({
       setChecklistSnapshot(mergedPayload);
       latestSnapshotRef.current = mergedPayload;
 
+      const normalizedSignatures = normalizeSignatureMap(mergedPayload);
       const leadSignature =
         mergedPayload.lead_signature_url ||
         mergedPayload.leadSignatureUrl ||
+        normalizedSignatures[normalizeNameKey(mergedPayload.lead_inspector)] ||
         "";
 
       const dddSignature =
         mergedPayload.ddd_signature_url ||
         mergedPayload.dddSignatureUrl ||
         "";
-
-      const mergedSignatures = {
-        ...(latestSnapshotRef.current?.signatures || {}),
-        ...(mergedPayload.signatures || {}),
-      };
 
       const res = await fetch("/api/LocalInspectionReports/generate", {
         method: "POST",
@@ -587,7 +689,8 @@ export default function GMPReportWorkspace({
           lead_inspector_signature_url: leadSignature,
           ddd_signature_url: dddSignature,
           divisional_deputy_director_signature_url: dddSignature,
-          signatures: mergedSignatures,
+          signatures: normalizedSignatures,
+          user_signatures: normalizedSignatures,
         }),
       });
 
@@ -598,7 +701,11 @@ export default function GMPReportWorkspace({
 
         const updatedSnapshot = mergeSnapshotPreservingHtml(
           mergedPayload,
-          { compiledReportHtml: finalReportHtml },
+          {
+            compiledReportHtml: finalReportHtml,
+            signatures: normalizedSignatures,
+            user_signatures: normalizedSignatures,
+          },
           resolvedApplicationType
         );
 
