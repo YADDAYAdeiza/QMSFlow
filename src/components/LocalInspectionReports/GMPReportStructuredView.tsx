@@ -705,8 +705,7 @@ export default function GMPReportStructuredView({
         <div>
           <p className="font-bold underline">Distribution List:</p>
           <ul className="list-disc list-inside text-slate-700">
-            <li>Director (DER) / Director (VMAP)</li>
-            <li>Director (State Zonal Office)</li>
+            <li>Director (VMAP)</li>
             <li>Company&apos;s Copy &amp; File</li>
           </ul>
         </div>
@@ -904,8 +903,8 @@ export default function GMPReportStructuredView({
             <tr className="bg-slate-100 border-b border-black text-left">
               <th className="border-r border-black p-2 w-20 text-center">Class</th>
               <th className="border-r border-black p-2">Audit Narrative / Observation Finding</th>
-              <th className="border-r border-black p-2 w-1/4">Reference (PIC/S Guide)</th>
-              <th className="p-2 w-1/4">Reference (NAFDAC GMP Guide)</th>
+              <th className="border-r border-black p-2 w-1/4">Reference 3 (PIC/S Guide)</th>
+              <th className="p-2 w-1/4">Reference 2, 1 (NAFDAC GMP Guide)</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-black">
