@@ -43,8 +43,7 @@ const styles = StyleSheet.create({
   headerTitle: {
     fontSize: 17.0,
     fontFamily: "Helvetica-Bold",
-    // color: "#064e3b", // Deep dark green
-    color: "#228B22", // Deep dark green
+    color: "#228B22",
     textAlign: "center",
     letterSpacing: 0.4,
     lineHeight: 1.15,
@@ -276,9 +275,17 @@ interface CAPALetterProps {
 }
 
 export default function CAPALetterView({ data }: CAPALetterProps) {
-  const companyName = data?.effectiveCompanyName || data?.companyName || "Global Organics Limited";
-  const facilityAddress = data?.effectiveAddress || data?.facilityAddress || "Plot 868, Km. 34, Lagos-Abeokuta Express Way, Ajegunle Bus Stop, Lagos";
-  const refNo = data?.referenceNumber || (data?.applicationId ? `NAFDAC/VMAP/${data.applicationId}` : "NAFDAC/VMAP/G-31/Vol. III/149");
+  const companyName =
+    data?.effectiveCompanyName || data?.companyName || "Global Organics Limited";
+  const facilityAddress =
+    data?.effectiveAddress ||
+    data?.facilityAddress ||
+    "Plot 868, Km. 34, Lagos-Abeokuta Express Way, Ajegunle Bus Stop, Lagos";
+  const refNo =
+    data?.referenceNumber ||
+    (data?.applicationId
+      ? `NAFDAC/VMAP/${data.applicationId}`
+      : "NAFDAC/VMAP/G-31/Vol. III/149");
   const dateStr = new Date().toLocaleDateString("en-GB", {
     day: "numeric",
     month: "long",
@@ -288,58 +295,73 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
   const logoSrc = data?.logoSrc || "/nafdac_logo2-removebg-preview.png";
   const signatureSrc =
     data?.signatureSrc || "/Waheed_Proportional-removebg-preview.png";
-  console.log("Signature: ", signatureSrc);
 
-  // =========================================================================
-  // OBSERVATION FILTERING & LOOPING COMMENTED OUT FOR STATIC TEMPLATE MODE
-  // =========================================================================
-  // const obsList = data?.observations || [];
-  // const criticalItems = obsList.filter((o) => (o.severity || "").toUpperCase() === "CRITICAL");
-  // const majorItems = obsList.filter((o) => (o.severity || "").toUpperCase() === "MAJOR");
-  // const otherItems = obsList.filter(
-  //   (o) => !["CRITICAL", "MAJOR"].includes((o.severity || "").toUpperCase())
-  // );
-  //
-  // const renderTableRows = (items: any[]) => {
-  //   if (items.length === 0) {
-  //     return (
-  //       <View style={styles.tableRow} wrap={false}>
-  //         <Text style={{ width: "100%", padding: 2, textAlign: "center", fontStyle: "italic", color: "#64748b" }}>
-  //           Nil
-  //         </Text>
-  //       </View>
-  //     );
-  //   }
-  //
-  //   return items.map((item, idx) => (
-  //     <View key={item.id || idx} style={styles.tableRow} wrap={false}>
-  //       <Text style={[styles.colSN, styles.boldText]}>{idx + 1}</Text>
-  //       <Text style={styles.colFinding}>{item.deficiency || item.text || item.description || "N/A"}</Text>
-  //       <Text style={styles.colRoot}>{item.rootCause || ""}</Text>
-  //       <Text style={styles.colCorrection}>{item.proposedCorrection || ""}</Text>
-  //       <Text style={styles.colPreventive}>{item.preventiveAction || ""}</Text>
-  //       <Text style={styles.colIndicator}>{item.indicatorsForCompletion || ""}</Text>
-  //       <Text style={styles.colTimeline}>{item.timeline || ""}</Text>
-  //       <Text style={styles.colResp}>{item.responsiblePerson || ""}</Text>
-  //       <Text style={[styles.colStatus, styles.boldText]}>{item.status || "Open"}</Text>
-  //     </View>
-  //   ));
-  // };
+  const rawObservations = Array.isArray(data?.observations)
+    ? data.observations
+    : Array.isArray(data?.checklistSnapshot?.observations)
+    ? data.checklistSnapshot.observations
+    : [];
 
-  // Company conducts RCA and proposes target completion timelines for each CAPA
-  const renderTemplateSampleRow = (correctionHint: string) => (
-    <View style={styles.tableRow} wrap={false}>
-      <Text style={[styles.colSN, styles.boldText]}>1</Text>
-      <Text style={styles.colFinding}>[Inspection observation]</Text>
-      <Text style={styles.colRoot}>[Company RCA]</Text>
-      <Text style={styles.colCorrection}>{correctionHint}</Text>
-      <Text style={styles.colPreventive}>[CA & PA actions]</Text>
-      <Text style={styles.colIndicator}>[Evidence / KPI]</Text>
-      <Text style={styles.colTimeline}>[Target date]</Text>
-      <Text style={styles.colResp}>[Role / Owner]</Text>
-      <Text style={styles.colStatus}>[Status]</Text>
-    </View>
+  const getSeverity = (item: any) =>
+    String(item?.severity || item?.category || item?.type || "")
+      .trim()
+      .toUpperCase();
+
+  const criticalItems = rawObservations.filter((o) => getSeverity(o) === "CRITICAL");
+  const majorItems = rawObservations.filter((o) => getSeverity(o) === "MAJOR");
+  const otherItems = rawObservations.filter(
+    (o) => !["CRITICAL", "MAJOR"].includes(getSeverity(o))
   );
+
+  const renderTableRows = (items: any[]) => {
+    if (!items || items.length === 0) {
+      return (
+        <View style={styles.tableRow} wrap={false}>
+          <Text
+            style={{
+              width: "100%",
+              padding: 2,
+              textAlign: "center",
+              fontStyle: "italic",
+              color: "#64748b",
+            }}
+          >
+            Nil
+          </Text>
+        </View>
+      );
+    }
+
+    return items.map((item, idx) => (
+      <View key={item?.id || idx} style={styles.tableRow} wrap={false}>
+        <Text style={[styles.colSN, styles.boldText]}>{idx + 1}</Text>
+        <Text style={styles.colFinding}>
+          {item?.deficiency || item?.text || item?.description || item?.observation || "N/A"}
+        </Text>
+        <Text style={styles.colRoot}>
+          {item?.rootCause || item?.root_cause || ""}
+        </Text>
+        <Text style={styles.colCorrection}>
+          {item?.proposedCorrection || item?.correction || ""}
+        </Text>
+        <Text style={styles.colPreventive}>
+          {item?.preventiveAction || item?.capa || item?.preventive_action || ""}
+        </Text>
+        <Text style={styles.colIndicator}>
+          {item?.indicatorsForCompletion || item?.indicators || ""}
+        </Text>
+        <Text style={styles.colTimeline}>
+          {item?.timeline || item?.targetDate || ""}
+        </Text>
+        <Text style={styles.colResp}>
+          {item?.responsiblePerson || item?.responsibility || ""}
+        </Text>
+        <Text style={[styles.colStatus, styles.boldText]}>
+          {item?.status || "Open"}
+        </Text>
+      </View>
+    ));
+  };
 
   return (
     <Document>
@@ -359,8 +381,12 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
 
         {/* Ref and Date */}
         <View style={styles.metaRow}>
-          <Text><Text style={styles.boldText}>Ref. No.:</Text> {refNo}</Text>
-          <Text><Text style={styles.boldText}>Date:</Text> {dateStr}</Text>
+          <Text>
+            <Text style={styles.boldText}>Ref. No.:</Text> {refNo}
+          </Text>
+          <Text>
+            <Text style={styles.boldText}>Date:</Text> {dateStr}
+          </Text>
         </View>
 
         {/* Recipient */}
@@ -372,31 +398,43 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
 
         {/* Subject Header */}
         <Text style={styles.subject}>
-          NOTIFICATION OF OUTCOME OF GOOD MANUFACTURING PRACTICE (GMP) INSPECTION {data?.inspectionTitle || ""}
+          NOTIFICATION OF OUTCOME OF GOOD MANUFACTURING PRACTICE (GMP) INSPECTION{" "}
+          {data?.inspectionTitle || ""}
         </Text>
 
         {/* Body Paragraphs */}
         <Text style={styles.bodyParagraph}>Dear Sir/Madam,</Text>
 
+        <Text style={styles.bodyParagraph}>The above subject refers.</Text>
+
         <Text style={styles.bodyParagraph}>
-          The above subject refers.
+          Please recall that a team of NAFDAC inspectors conducted a Routine Inspection (RI) of
+          your facility located at{" "}
+          <Text style={styles.boldText}>{facilityAddress}</Text>. During the inspection, a number of
+          observations relating to various aspects of GMP were identified. These observations were
+          discussed with your team during the inspection and at the exit meeting. Please find
+          attached the detailed inspection report for your attention and necessary action.
         </Text>
 
         <Text style={styles.bodyParagraph}>
-          Please recall that a team of NAFDAC inspectors conducted a Routine Inspection (RI) of your facility located at{" "}
-          <Text style={styles.boldText}>{facilityAddress}</Text>. During the inspection, a number of observations relating to various aspects of GMP were identified. These observations were discussed with your team during the inspection and at the exit meeting. Please find attached the detailed inspection report for your attention and necessary action.
+          In view of the above, you are required to investigate root causes and develop a Corrective
+          and Preventive Action (CAPA) plan—with risk-justified target completion timelines proposed
+          by your establishment—addressing each observation raised in the report. For observations
+          classified as "major" (and any immediate containment actions), please include supporting
+          documentation as objective evidence of corrective and preventive actions implemented.
         </Text>
 
         <Text style={styles.bodyParagraph}>
-          In view of the above, you are required to investigate root causes and develop a Corrective and Preventive Action (CAPA) plan—with risk-justified target completion timelines proposed by your establishment—addressing each observation raised in the report. For observations classified as "major" (and any immediate containment actions), please include supporting documentation as objective evidence of corrective and preventive actions implemented.
+          Kindly note that the adequacy of your CAPA Plan will be evaluated through a desk review and
+          the implementation of the proposed actions will be verified during subsequent GMP
+          inspections.
         </Text>
 
         <Text style={styles.bodyParagraph}>
-          Kindly note that the adequacy of your CAPA Plan will be evaluated through a desk review and the implementation of the proposed actions will be verified during subsequent GMP inspections.
-        </Text>
-
-        <Text style={styles.bodyParagraph}>
-          Please complete the CAPA template below and submit both the signed hard copy and an electronic copy to the undersigned within thirty (30) days of receipt of this letter. The electronic copy should be forwarded to <Text style={styles.boldText}>vmap@nafdac.gov.ng</Text>.
+          Please complete the CAPA template below and submit both the signed hard copy and an
+          electronic copy to the undersigned within thirty (30) days of receipt of this letter. The
+          electronic copy should be forwarded to{" "}
+          <Text style={styles.boldText}>vmap@nafdac.gov.ng</Text>.
         </Text>
 
         {/* CAPA Table Structure */}
@@ -416,36 +454,28 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
 
           {/* Critical Section Banner */}
           <View style={[styles.sectionHeaderRow, { backgroundColor: "#fee2e2" }]} wrap={false}>
-            <Text style={[styles.sectionHeaderText, { color: "#991b1b" }]}>
-              Critical
-            </Text>
+            <Text style={[styles.sectionHeaderText, { color: "#991b1b" }]}>Critical</Text>
           </View>
-          {/* {renderTableRows(criticalItems)} */}
-          {renderTemplateSampleRow("[Containment / hold if needed]")}
+          {renderTableRows(criticalItems)}
 
           {/* Major Section Banner */}
           <View style={[styles.sectionHeaderRow, { backgroundColor: "#fef3c7" }]} wrap={false}>
-            <Text style={[styles.sectionHeaderText, { color: "#92400e" }]}>
-              Major
-            </Text>
+            <Text style={[styles.sectionHeaderText, { color: "#92400e" }]}>Major</Text>
           </View>
-          {/* {renderTableRows(majorItems)} */}
-          {renderTemplateSampleRow("[Containment / hold if needed]")}
+          {renderTableRows(majorItems)}
 
           {/* Others Section Banner */}
           <View style={[styles.sectionHeaderRow, { backgroundColor: "#f1f5f9" }]} wrap={false}>
-            <Text style={[styles.sectionHeaderText, { color: "#334155" }]}>
-              Others
-            </Text>
+            <Text style={[styles.sectionHeaderText, { color: "#334155" }]}>Others</Text>
           </View>
-          {/* {renderTableRows(otherItems)} */}
-          {renderTemplateSampleRow("[Correction / N/A]")}
+          {renderTableRows(otherItems)}
         </View>
 
         {/* Standalone Sign-Off Block */}
         <View style={styles.capaSignOffContainer} wrap={false}>
           <Text style={styles.capaSignOffHeader}>
-            For the Corrective Action Plan Signature of Responsible Person and Managing Director of Manufacturing company;
+            For the Corrective Action Plan Signature of Responsible Person and Managing Director of
+            Manufacturing company;
           </Text>
 
           {/* Responsible Person Block */}
@@ -484,19 +514,19 @@ export default function CAPALetterView({ data }: CAPALetterProps) {
 
           {/* Footnote Explanation */}
           <Text style={styles.capaFootnote}>
-            *The “Responsible Person” is the person responsible at the manufacturing facility for the implementation of the CAPA plan.
+            *The “Responsible Person” is the person responsible at the manufacturing facility for the
+            implementation of the CAPA plan.
           </Text>
         </View>
 
         {/* Legal Disclaimer */}
         <Text style={styles.warningText}>
-          Please note that altering the audit findings (observations) and failure to submit the CAPA plan on or before the above stated timeline may attract regulatory actions.
+          Please note that altering the audit findings (observations) and failure to submit the CAPA
+          plan on or before the above stated timeline may attract regulatory actions.
         </Text>
 
         {/* Concluding Paragraphs */}
-        <Text style={styles.bodyParagraph}>
-          Kindly acknowledge receipt. Thank you.
-        </Text>
+        <Text style={styles.bodyParagraph}>Kindly acknowledge receipt. Thank you.</Text>
 
         {/* Signatures Grid */}
         <View style={styles.signatureGrid} wrap={false}>
