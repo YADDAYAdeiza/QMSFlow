@@ -14,9 +14,11 @@ import {
   ChevronDown,
   Clock,
   FileText,
+  History,
   Layers,
   Loader2,
   Package,
+  RotateCcw,
   Save,
   ShieldAlert,
   Upload,
@@ -67,11 +69,24 @@ interface FacilityData {
   product_lines: ProductLineLocal[];
 }
 
+interface TimelineTrailEntry {
+  id: number | string;
+  point: string;
+  action?: string;
+  remarks?: string;
+  startTime?: string;
+  endTime?: string | null;
+}
+
 type IntrinsicLevel = "Low" | "Medium" | "High";
 type ComplianceLevel = "Low" | "Medium" | "High";
 
 interface CategorizeClientProps {
-  initialContext?: CategorizationInitialContext;
+  initialContext?: CategorizationInitialContext & {
+    isRework?: boolean;
+    latestReworkRemarks?: string | null;
+    timelineHistory?: TimelineTrailEntry[];
+  };
 }
 
 function mapInitialLines(
@@ -245,7 +260,6 @@ function CategorizationContent({ initialContext }: CategorizeClientProps) {
     initialContext?.latestReport?.reportDocNumber ?? ""
   );
 
-  // Retrospective vs. post-inspection & last-inspection date anchoring
   const [assessmentMode, setAssessmentMode] = useState<AssessmentMode>(
     "RETROSPECTIVE_BASELINE"
   );
@@ -288,6 +302,17 @@ function CategorizationContent({ initialContext }: CategorizeClientProps) {
   const [recommendedDurationDays, setRecommendedDurationDays] = useState<number>(4);
   const [reviewerTitle] = useState<string>("Divisional Deputy Director");
 
+  // Rework / comment trail state
+  const [isRework, setIsRework] = useState<boolean>(
+    Boolean(initialContext?.isRework)
+  );
+  const [latestReworkRemarks, setLatestReworkRemarks] = useState<string | null>(
+    initialContext?.latestReworkRemarks ?? null
+  );
+  const [timelineHistory, setTimelineHistory] = useState<TimelineTrailEntry[]>(
+    initialContext?.timelineHistory ?? []
+  );
+
   const resolvedApplicationId = useMemo(() => {
     if (initialContext?.application?.id) return initialContext.application.id;
     if (/^\d+$/.test(paramFromUrl)) return Number(paramFromUrl);
@@ -301,6 +326,57 @@ function CategorizationContent({ initialContext }: CategorizeClientProps) {
     }, 1000);
     return () => clearInterval(interval);
   }, [isTimerRunning]);
+
+  useEffect(() => {
+    async function loadTimelineTrail() {
+      if (!resolvedApplicationId) return;
+      try {
+        const { data: rows } = await supabase
+          .from("qms_timelines")
+          .select("id, point, start_time, end_time, details")
+          .eq("application_id", resolvedApplicationId)
+          .order("id", { ascending: false })
+          .limit(8);
+
+        if (!rows || rows.length === 0) return;
+
+        const parsed: TimelineTrailEntry[] = rows.map((r: any) => {
+          let detailsObj: Record<string, any> = {};
+          if (typeof r.details === "string") {
+            try {
+              detailsObj = JSON.parse(r.details);
+            } catch {
+              detailsObj = {};
+            }
+          } else if (r.details && typeof r.details === "object") {
+            detailsObj = r.details;
+          }
+          return {
+            id: r.id,
+            point: r.point || "Unknown Step",
+            action: detailsObj.action,
+            remarks: detailsObj.remarks || detailsObj.scope_notes || undefined,
+            startTime: r.start_time,
+            endTime: r.end_time,
+          };
+        });
+
+        setTimelineHistory(parsed);
+
+        const openRow = parsed.find((entry) => !entry.endTime);
+        if (openRow?.action === "REWORK") {
+          setIsRework(true);
+          if (openRow.remarks) {
+            setLatestReworkRemarks(openRow.remarks);
+          }
+        }
+      } catch {
+        // Non-blocking trail fetch
+      }
+    }
+
+    loadTimelineTrail();
+  }, [resolvedApplicationId, supabase]);
 
   useEffect(() => {
     async function fetchFacilityData() {
@@ -606,11 +682,27 @@ function CategorizationContent({ initialContext }: CategorizeClientProps) {
 
         <div className="bg-white p-6 rounded-xl border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <div className="flex items-center space-x-3">
+            <div className="flex flex-wrap items-center gap-2.5">
               <Building2 className="w-6 h-6 text-blue-600" />
               <h1 className="text-2xl font-bold text-slate-900">
                 {facility.name}
               </h1>
+              <span
+                className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-bold border ${
+                  isRework
+                    ? "bg-rose-50 text-rose-700 border-rose-300"
+                    : "bg-slate-100 text-slate-700 border-slate-200"
+                }`}
+              >
+                {isRework ? (
+                  <>
+                    <RotateCcw className="w-3.5 h-3.5" />
+                    REWORK
+                  </>
+                ) : (
+                  "FRESH TREATMENT"
+                )}
+              </span>
             </div>
             <p className="text-sm text-slate-500 mt-1">
               {facility.address} • {facility.facility_type}
@@ -664,6 +756,70 @@ function CategorizationContent({ initialContext }: CategorizeClientProps) {
             </div>
           </div>
         </div>
+
+        {/* Rework Notice & Compact QMS Comment Trail */}
+        {(isRework || timelineHistory.length > 0) && (
+          <div
+            className={`p-4 rounded-xl border space-y-3 ${
+              isRework
+                ? "bg-rose-50/80 border-rose-300 text-rose-950"
+                : "bg-white border-slate-200 text-slate-800"
+            }`}
+          >
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider">
+                <History className="w-4 h-4" />
+                <span>
+                  {isRework
+                    ? "Returned for Rework — DDD Remarks & Trail"
+                    : "Recent QMS Timeline Trail"}
+                </span>
+              </div>
+              {timelineHistory.length > 0 && (
+                <span className="text-[11px] font-mono opacity-75">
+                  {timelineHistory.length} recent step(s)
+                </span>
+              )}
+            </div>
+
+            {isRework && (
+              <p className="text-sm font-medium bg-white/80 border border-rose-200 rounded-lg p-3 whitespace-pre-line">
+                {latestReworkRemarks ||
+                  "Returned by Divisional Deputy Director for rework (no specific remarks recorded)."}
+              </p>
+            )}
+
+            {timelineHistory.length > 0 && (
+              <div className="divide-y divide-slate-200/70 bg-white/70 rounded-lg border border-slate-200/80 px-3">
+                {timelineHistory.slice(0, 4).map((entry) => (
+                  <div
+                    key={entry.id}
+                    className="py-2 text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-1"
+                  >
+                    <div className="space-y-0.5">
+                      <span className="font-semibold text-slate-900">
+                        {entry.point}
+                      </span>
+                      {entry.action && (
+                        <span className="ml-2 px-1.5 py-0.5 rounded text-[10px] font-bold bg-slate-100 text-slate-700">
+                          {entry.action}
+                        </span>
+                      )}
+                      {entry.remarks && (
+                        <div className="text-slate-600 whitespace-pre-line">
+                          {entry.remarks}
+                        </div>
+                      )}
+                    </div>
+                    <span className="text-[11px] font-mono text-slate-400 shrink-0">
+                      {entry.endTime ? "Closed" : "Active"}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
 
         {saveSuccess && (
           <div className="p-4 bg-emerald-50 border border-emerald-200 rounded-xl flex items-center gap-3 text-emerald-900 text-sm font-medium">

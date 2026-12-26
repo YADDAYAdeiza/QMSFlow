@@ -27,7 +27,9 @@ export default function CategorizationEndorsementModal({
   useEffect(() => {
     async function fetchReviewData() {
       try {
-        const res = await fetch(`/api/LocalInspectionReports/DDD/CategorizationEndorse?appId=${applicationId}&facilityId=${facilityId}`);
+        const res = await fetch(
+          `/api/LocalInspectionReports/DDD/CategorizationEndorse?appId=${applicationId}&facilityId=${facilityId}`
+        );
         const json = await res.json();
         if (json.success) {
           setData(json);
@@ -44,18 +46,27 @@ export default function CategorizationEndorsementModal({
   const handleDecision = async (action: "ENDORSE" | "REWORK") => {
     setSubmitting(true);
     try {
-      const res = await fetch(`/api/LocalInspectionReports/DDD/CategorizationEndorse`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          applicationId,
-          facilityId,
-          action, // "ENDORSE" or "REWORK"
-          remarks,
-        }),
-      });
+      const res = await fetch(
+        `/api/LocalInspectionReports/DDD/CategorizationEndorse`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            applicationId,
+            facilityId,
+            action,
+            remarks,
+          }),
+        }
+      );
       const json = await res.json();
       if (!json.success) throw new Error(json.error);
+
+      if (json.needsManualReassignment) {
+        alert(
+          "Sent back for rework, but no prior staff reviewer ID was found on the timeline. Please assign a staff reviewer."
+        );
+      }
 
       router.refresh();
       onClose();
@@ -71,52 +82,95 @@ export default function CategorizationEndorsementModal({
       <div className="bg-white border border-slate-200 rounded-2xl max-w-2xl w-full p-6 shadow-2xl space-y-6 max-h-[90vh] overflow-y-auto">
         <div className="flex justify-between items-center border-b pb-4">
           <div>
-            <span className="font-mono text-xs text-purple-600 font-bold">#{applicationNumber}</span>
-            <h3 className="text-base font-bold text-slate-900">Categorization Endorsement Review</h3>
+            <span className="font-mono text-xs text-purple-600 font-bold">
+              #{applicationNumber}
+            </span>
+            <h3 className="text-base font-bold text-slate-900">
+              Categorization Endorsement Review
+            </h3>
             <p className="text-xs text-slate-500">{companyName}</p>
           </div>
-          <button onClick={onClose} className="text-slate-400 hover:text-slate-600 font-bold text-sm">✕</button>
+          <button
+            type="button"
+            onClick={onClose}
+            className="text-slate-400 hover:text-slate-600 font-bold text-sm"
+          >
+            ✕
+          </button>
         </div>
 
         {loading ? (
-          <div className="py-12 text-center text-xs text-slate-500">Loading staff desk review findings...</div>
+          <div className="py-12 text-center text-xs text-slate-500">
+            Loading staff desk review findings...
+          </div>
         ) : (
           <div className="space-y-4 text-xs">
-            {/* Staff Review Findings Summary Box */}
             <div className="p-4 bg-slate-50 border border-slate-200 rounded-xl space-y-3">
               <h4 className="font-bold text-slate-800 text-sm flex items-center gap-2">
                 <span>📋</span> Staff Desk Review Summary
               </h4>
               <div className="grid grid-cols-2 gap-3">
                 <div className="p-3 bg-white rounded-lg border border-slate-100 shadow-2xs">
-                  <span className="text-slate-400 block">Overall Risk Rating</span>
-                  <span className="font-bold text-sm text-slate-800 uppercase">{data?.riskAssessment?.overallRiskRating || "N/A"}</span>
+                  <span className="text-slate-400 block">
+                    Overall Risk Rating
+                  </span>
+                  <span className="font-bold text-sm text-slate-800 uppercase">
+                    {data?.riskAssessment?.overallRiskRating || "N/A"}
+                  </span>
                 </div>
                 <div className="p-3 bg-white rounded-lg border border-slate-100 shadow-2xs">
-                  <span className="text-slate-400 block">Next Inspection Due</span>
-                  <span className="font-bold text-slate-800">{data?.riskAssessment?.nextInspectionDate ? new Date(data.riskAssessment.nextInspectionDate).toLocaleDateString() : "N/A"}</span>
+                  <span className="text-slate-400 block">
+                    Next Inspection Due
+                  </span>
+                  <span className="font-bold text-slate-800">
+                    {data?.riskAssessment?.nextInspectionDate
+                      ? new Date(
+                          data.riskAssessment.nextInspectionDate
+                        ).toLocaleDateString()
+                      : "N/A"}
+                  </span>
                 </div>
                 <div className="p-3 bg-white rounded-lg border border-slate-100 shadow-2xs">
                   <span className="text-slate-400 block">Complexity Score</span>
-                  <span className="font-semibold text-slate-700">{data?.riskAssessment?.complexityScore ?? 0}</span>
+                  <span className="font-semibold text-slate-700">
+                    {data?.riskAssessment?.complexityScore ?? 0}
+                  </span>
                 </div>
                 <div className="p-3 bg-white rounded-lg border border-slate-100 shadow-2xs">
                   <span className="text-slate-400 block">Criticality Score</span>
-                  <span className="font-semibold text-slate-700">{data?.riskAssessment?.criticalityScore ?? 0}</span>
+                  <span className="font-semibold text-slate-700">
+                    {data?.riskAssessment?.criticalityScore ?? 0}
+                  </span>
                 </div>
               </div>
 
               <div className="p-3 bg-white rounded-lg border border-slate-100 shadow-2xs space-y-1">
-                <p><strong>Compliance Level:</strong> {data?.riskAssessment?.complianceLevel || "N/A"}</p>
-                <p><strong>Critical Deficiencies:</strong> {data?.riskAssessment?.criticalDeficiencies ?? 0}</p>
-                <p><strong>Major Deficiencies:</strong> {data?.riskAssessment?.majorDeficiencies ?? 0}</p>
-                <p><strong>Reviewed By Staff:</strong> {data?.reviewerName || "Assigned Technical Reviewer"}</p>
+                <p>
+                  <strong>Compliance Level:</strong>{" "}
+                  {data?.riskAssessment?.complianceLevel || "N/A"}
+                </p>
+                <p>
+                  <strong>Critical Deficiencies:</strong>{" "}
+                  {data?.riskAssessment?.criticalDeficiencies ?? 0}
+                </p>
+                <p>
+                  <strong>Major Deficiencies:</strong>{" "}
+                  {data?.riskAssessment?.majorDeficiencies ?? 0}
+                </p>
+                <p>
+                  <strong>Reviewed By Staff:</strong>{" "}
+                  {data?.reviewerName ||
+                    (data?.assignedStaffId
+                      ? `Staff ID: ${data.assignedStaffId}`
+                      : "Assigned Technical Reviewer")}
+                </p>
               </div>
             </div>
 
-            {/* Endorsement Remarks Input */}
             <div>
-              <label className="block font-semibold text-slate-700 mb-1">Endorsement / Rework Remarks & Instructions</label>
+              <label className="block font-semibold text-slate-700 mb-1">
+                Endorsement / Rework Remarks &amp; Instructions
+              </label>
               <textarea
                 rows={3}
                 value={remarks}
@@ -126,7 +180,6 @@ export default function CategorizationEndorsementModal({
               />
             </div>
 
-            {/* Action Buttons */}
             <div className="flex justify-end gap-3 pt-4 border-t">
               <button
                 type="button"

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import CategorizationEndorsementModal from "./CategorizationEndorsementModal"; // Use your modal component here
+import CategorizationEndorsementModal from "./CategorizationEndorsementModal";
 
 interface TriggerProps {
   applicationId: number;
@@ -21,6 +21,7 @@ export default function CategorizeEndorsementTrigger({
   return (
     <>
       <button
+        type="button"
         onClick={() => setIsOpen(true)}
         className="inline-flex items-center gap-1.5 px-3 py-1.5 bg-purple-600 hover:bg-purple-700 text-white text-xs font-semibold rounded-md shadow-xs transition-colors"
       >

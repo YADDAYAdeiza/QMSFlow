@@ -27,6 +27,7 @@ import {
   FileCheck,
   CheckCircle2,
   Layers,
+  RotateCcw,
 } from "lucide-react";
 import { inspectionReportWorkflow } from "@/config/workflows/inspectionReportWorkflow";
 import { inspectionScheduleBatchWorkflow } from "@/config/workflows/inspectionScheduleBatchWorkflow";
@@ -77,6 +78,8 @@ interface CategorizationTask {
   companyName: string;
   currentPoint: string;
   assignedAt: string;
+  isRework: boolean;
+  reworkRemarks: string | null;
 }
 
 function formatDateSafe(dateInput: string | Date | null | undefined): string {
@@ -104,15 +107,27 @@ function checkIfLocked(scheduledDateInput: string | Date | null | undefined): bo
   if (!scheduledDateInput) return true;
   const targetDate = new Date(scheduledDateInput);
   if (isNaN(targetDate.getTime())) return true;
-
   const unlockDate = new Date(targetDate);
   unlockDate.setDate(unlockDate.getDate() + INSPECTION_LOCK_THRESHOLD_DAYS);
-
   const todayStr = getLocalDateString(new Date());
   const unlockStr = getLocalDateString(unlockDate);
-
   if (!todayStr || !unlockStr) return true;
   return todayStr < unlockStr;
+}
+
+function parseTimelineDetails(raw: unknown): Record<string, any> {
+  if (!raw) return {};
+  if (typeof raw === "string") {
+    try {
+      return JSON.parse(raw);
+    } catch {
+      return {};
+    }
+  }
+  if (typeof raw === "object") {
+    return raw as Record<string, any>;
+  }
+  return {};
 }
 
 export default async function InspectorWorkspacePage({
@@ -187,6 +202,7 @@ export default async function InspectorWorkspacePage({
   // ------------------------------------------------------------------
   let categorizationTasks: CategorizationTask[] = [];
   try {
+    const underCatStep = facilityCategorizationWorkflow.steps.UNDER_CATEGORIZATION;
     const rawCategorization = await db
       .select({
         applicationId: applications.id,
@@ -194,6 +210,7 @@ export default async function InspectorWorkspacePage({
         currentPoint: applications.currentPoint,
         companyName: companies.name,
         startTime: qmsTimelines.startTime,
+        timelineDetails: qmsTimelines.details,
       })
       .from(qmsTimelines)
       .innerJoin(applications, eq(qmsTimelines.applicationId, applications.id))
@@ -203,20 +220,33 @@ export default async function InspectorWorkspacePage({
           eq(qmsTimelines.staffId, userRecord.id),
           isNull(qmsTimelines.endTime),
           inArray(qmsTimelines.point, [
-            facilityCategorizationWorkflow.steps.UNDER_CATEGORIZATION.key,
-            facilityCategorizationWorkflow.steps.UNDER_CATEGORIZATION.title,
+            underCatStep.key,
+            underCatStep.title,
+            underCatStep.currentPoint,
             "UNDER_CATEGORIZATION",
           ])
         )
       );
 
-    categorizationTasks = rawCategorization.map((row) => ({
-      applicationId: String(row.applicationId),
-      fileNumber: row.fileNumber || "No File #",
-      companyName: row.companyName,
-      currentPoint: row.currentPoint || "Staff Facility Categorization Desk Review",
-      assignedAt: formatDateSafe(row.startTime),
-    }));
+    categorizationTasks = rawCategorization.map((row) => {
+      const details = parseTimelineDetails(row.timelineDetails);
+      const isRework = details.action === "REWORK";
+      const reworkRemarks =
+        isRework && typeof details.remarks === "string" && details.remarks.trim()
+          ? details.remarks.trim()
+          : null;
+
+      return {
+        applicationId: String(row.applicationId),
+        fileNumber: row.fileNumber || "No File #",
+        companyName: row.companyName,
+        currentPoint:
+          row.currentPoint || "Staff Facility Categorization Desk Review",
+        assignedAt: formatDateSafe(row.startTime),
+        isRework,
+        reworkRemarks,
+      };
+    });
   } catch (err) {
     console.error("Categorization Query Error:", err);
   }
@@ -226,7 +256,8 @@ export default async function InspectorWorkspacePage({
   // ------------------------------------------------------------------
   let fieldTasks: Task[] = [];
   try {
-    const approvedStatus = inspectionScheduleBatchWorkflow.statuses.INSPECTION_SCHEDULED;
+    const approvedStatus =
+      inspectionScheduleBatchWorkflow.statuses.INSPECTION_SCHEDULED;
     const approvedPoint =
       inspectionScheduleBatchWorkflow.steps.INSPECTION_SCHEDULED.currentPoint;
 
@@ -247,9 +278,15 @@ export default async function InspectorWorkspacePage({
           inspectionSchedules,
           eq(inspectionTeamAssignments.scheduleId, inspectionSchedules.id)
         )
-        .innerJoin(applications, eq(inspectionSchedules.applicationId, applications.id))
+        .innerJoin(
+          applications,
+          eq(inspectionSchedules.applicationId, applications.id)
+        )
         .innerJoin(companies, eq(applications.companyId, companies.id))
-        .innerJoin(scheduleBatches, eq(inspectionSchedules.batchId, scheduleBatches.id))
+        .innerJoin(
+          scheduleBatches,
+          eq(inspectionSchedules.batchId, scheduleBatches.id)
+        )
         .where(
           and(
             eq(inspectionTeamAssignments.inspectorId, userRecord.id),
@@ -280,48 +317,62 @@ export default async function InspectorWorkspacePage({
         .from(inspectionTeamAssignmentsRoutine)
         .innerJoin(
           inspectionSchedulesRoutine,
-          eq(inspectionTeamAssignmentsRoutine.scheduleId, inspectionSchedulesRoutine.id)
+          eq(
+            inspectionTeamAssignmentsRoutine.scheduleId,
+            inspectionSchedulesRoutine.id
+          )
         )
         .innerJoin(
           scheduleBatchesRoutine,
           eq(inspectionSchedulesRoutine.batchId, scheduleBatchesRoutine.id)
         )
-        .innerJoin(facilities, eq(inspectionSchedulesRoutine.facilityId, facilities.id))
+        .innerJoin(
+          facilities,
+          eq(inspectionSchedulesRoutine.facilityId, facilities.id)
+        )
         .leftJoin(companies, eq(facilities.companyId, companies.id))
         .where(
           and(
             eq(inspectionTeamAssignmentsRoutine.inspectorId, userRecord.id),
             or(
               eq(scheduleBatchesRoutine.status, approvedStatus),
-              eq(scheduleBatchesRoutine.status, inspectionScheduleBatchWorkflow.statuses.APPROVED)
+              eq(
+                scheduleBatchesRoutine.status,
+                inspectionScheduleBatchWorkflow.statuses.APPROVED
+              )
             ),
             eq(scheduleBatchesRoutine.currentPoint, approvedPoint)
           )
         ),
     ]);
 
-    const uniqueAssignmentsMap = new Map<string | number, (typeof rawAssignments)[number]>();
+    const uniqueAssignmentsMap = new Map<
+      string | number,
+      (typeof rawAssignments)[number]
+    >();
     for (const row of rawAssignments) {
       if (!uniqueAssignmentsMap.has(row.scheduleId)) {
         uniqueAssignmentsMap.set(row.scheduleId, row);
       }
     }
 
-    const appFieldTasks: Task[] = Array.from(uniqueAssignmentsMap.values()).map((row) => ({
-      kind: "APPLICATION",
-      scheduleId: String(row.scheduleId),
-      rawScheduledDate: row.scheduledDate ? new Date(row.scheduledDate) : null,
-      scheduledDate: formatDateSafe(row.scheduledDate),
-      scheduleStatus: row.scheduleStatus ?? approvedStatus,
-      assignedRole: row.assignedRole as AssignedRole,
-      isLocked: checkIfLocked(row.scheduledDate),
-      application: {
-        id: String(row.applicationId),
-        fileNumber: row.fileNumber || "No File #",
-        companyName: row.companyName,
-        currentPoint: row.currentPoint ?? approvedPoint,
-      },
-    }));
+    const appFieldTasks: Task[] = Array.from(uniqueAssignmentsMap.values()).map(
+      (row) => ({
+        kind: "APPLICATION",
+        scheduleId: String(row.scheduleId),
+        rawScheduledDate: row.scheduledDate ? new Date(row.scheduledDate) : null,
+        scheduledDate: formatDateSafe(row.scheduledDate),
+        scheduleStatus: row.scheduleStatus ?? approvedStatus,
+        assignedRole: row.assignedRole as AssignedRole,
+        isLocked: checkIfLocked(row.scheduledDate),
+        application: {
+          id: String(row.applicationId),
+          fileNumber: row.fileNumber || "No File #",
+          companyName: row.companyName,
+          currentPoint: row.currentPoint ?? approvedPoint,
+        },
+      })
+    );
 
     const uniqueRoutineMap = new Map<
       string,
@@ -350,7 +401,8 @@ export default async function InspectorWorkspacePage({
           application: {
             id: `ROUTINE-${scheduleIdStr.slice(0, 8).toUpperCase()}`,
             fileNumber: row.batchReference || "ROUTINE GMP",
-            companyName: row.companyName || row.facilityName || "Registered Establishment",
+            companyName:
+              row.companyName || row.facilityName || "Registered Establishment",
             currentPoint: row.batchPoint || approvedPoint,
           },
         };
@@ -368,8 +420,8 @@ export default async function InspectorWorkspacePage({
   let vettingTasks: VettingTask[] = [];
   try {
     const isIRSD_DDD =
-      userRecord.role === "Divisional Deputy Director" && userRecord.division === "IRSD";
-
+      userRecord.role === "Divisional Deputy Director" &&
+      userRecord.division === "IRSD";
     const rawVetting = await db
       .select({
         applicationId: applications.id,
@@ -444,6 +496,8 @@ export default async function InspectorWorkspacePage({
     console.error("Endorsement Query Error:", err);
   }
 
+  const reworkCount = categorizationTasks.filter((t) => t.isRework).length;
+
   return (
     <div className="p-8 max-w-6xl mx-auto font-sans text-slate-900">
       <div className="mb-6 border-b border-slate-200 pb-5 flex items-center justify-between">
@@ -481,11 +535,16 @@ export default async function InspectorWorkspacePage({
               : "border-transparent text-slate-400 hover:text-slate-600"
           }`}
         >
-          Facility Categorization ({categorizationTasks.length})
+          <span>Facility Categorization ({categorizationTasks.length})</span>
+          {reworkCount > 0 && (
+            <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-100 text-rose-700 border border-rose-200">
+              {reworkCount} Rework
+            </span>
+          )}
         </Link>
         <Link
           href="?tab=field"
-          className={`pb-3 text-xs font-bold transition-colors border-b-2 ${
+          className={`pb-3 text-xs font-bold transition-colors border-b-2 flex items-center gap-2 ${
             activeTab === "field"
               ? "border-blue-600 text-blue-600"
               : "border-transparent text-slate-400 hover:text-slate-600"
@@ -517,38 +576,70 @@ export default async function InspectorWorkspacePage({
               {categorizationTasks.map((catTask) => (
                 <div
                   key={catTask.applicationId}
-                  className="bg-white border border-amber-200 rounded-lg shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between"
+                  className={`bg-white border rounded-lg shadow-sm hover:shadow-md transition-shadow flex flex-col justify-between ${
+                    catTask.isRework ? "border-rose-300" : "border-amber-200"
+                  }`}
                 >
                   <div className="p-4 flex flex-col gap-3">
                     <div className="flex justify-between items-start gap-2">
-                      <span className="text-[10px] font-mono text-amber-800 bg-amber-50 px-1.5 py-0.5 rounded font-semibold">
+                      <span
+                        className={`text-[10px] font-mono px-1.5 py-0.5 rounded font-semibold ${
+                          catTask.isRework
+                            ? "text-rose-800 bg-rose-50"
+                            : "text-amber-800 bg-amber-50"
+                        }`}
+                      >
                         {catTask.fileNumber}
                       </span>
-                      <span className="text-[9px] font-bold border border-amber-200 bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded uppercase tracking-wider">
-                        Desk Review
-                      </span>
+                      <div className="flex items-center gap-1.5">
+                        {catTask.isRework && (
+                          <span className="inline-flex items-center gap-1 text-[9px] font-bold border border-rose-300 bg-rose-50 text-rose-700 px-1.5 py-0.5 rounded uppercase tracking-wider">
+                            <RotateCcw className="w-2.5 h-2.5" />
+                            Rework
+                          </span>
+                        )}
+                        <span className="text-[9px] font-bold border border-amber-200 bg-amber-50 text-amber-800 px-1.5 py-0.5 rounded uppercase tracking-wider">
+                          Desk Review
+                        </span>
+                      </div>
                     </div>
-
                     <div>
                       <h3 className="text-sm font-bold text-slate-800 line-clamp-1">
                         {catTask.companyName}
                       </h3>
                       <p className="text-[11px] text-slate-400 mt-1">
-                        Assigned on:{" "}
+                        {catTask.isRework ? "Returned on: " : "Assigned on: "}
                         <span className="font-semibold text-slate-600">
                           {catTask.assignedAt}
                         </span>
                       </p>
+                      {catTask.isRework && catTask.reworkRemarks && (
+                        <div className="mt-2 p-2 rounded bg-rose-50 border border-rose-100 text-[11px] text-rose-800 whitespace-pre-line">
+                          <span className="font-bold">Rework Note: </span>
+                          {catTask.reworkRemarks}
+                        </div>
+                      )}
                     </div>
                   </div>
-
-                  <div className="px-4 py-3 bg-amber-50/50 border-t border-amber-100 rounded-b-lg flex justify-end">
+                  <div
+                    className={`px-4 py-3 border-t rounded-b-lg flex justify-end ${
+                      catTask.isRework
+                        ? "bg-rose-50/50 border-rose-100"
+                        : "bg-amber-50/50 border-amber-100"
+                    }`}
+                  >
                     <Link
                       href={`/LocalInspectionReports/Inspectors/Categorization?facilityId=${catTask.applicationId}&step=UNDER_CATEGORIZATION`}
-                      className="w-full text-center text-xs font-semibold py-2 px-3 rounded bg-amber-600 hover:bg-amber-700 text-white transition-colors shadow-sm flex items-center justify-center gap-1.5"
+                      className={`w-full text-center text-xs font-semibold py-2 px-3 rounded text-white transition-colors shadow-sm flex items-center justify-center gap-1.5 ${
+                        catTask.isRework
+                          ? "bg-rose-600 hover:bg-rose-700"
+                          : "bg-amber-600 hover:bg-amber-700"
+                      }`}
                     >
                       <Layers className="w-3.5 h-3.5" />
-                      Perform Categorization
+                      {catTask.isRework
+                        ? "Rework Categorization"
+                        : "Perform Categorization"}
                     </Link>
                   </div>
                 </div>
@@ -585,7 +676,6 @@ export default async function InspectorWorkspacePage({
                         Awaiting Endorsement
                       </span>
                     </div>
-
                     <div className="flex flex-col gap-1">
                       <h3 className="text-sm font-bold text-slate-800 line-clamp-1">
                         {task.companyName}
@@ -595,7 +685,6 @@ export default async function InspectorWorkspacePage({
                       </p>
                     </div>
                   </div>
-
                   <div className="px-4 py-3 bg-purple-50/50 border-t border-purple-100 rounded-b-lg flex justify-end">
                     <Link
                       href={`/LocalInspectionReports/${task.applicationId}?step=DDD_TECHNICAL_REVIEW`}
@@ -625,9 +714,14 @@ export default async function InspectorWorkspacePage({
                 const isRoutine = task.kind === "ROUTINE";
                 const isLead = task.assignedRole === "TEAM_LEADER";
                 const isTrainee = task.assignedRole === "TRAINEE_INSPECTOR";
-                let roleBadgeStyles = "bg-blue-50 text-blue-800 border-blue-200";
-                if (isLead) roleBadgeStyles = "bg-purple-50 text-purple-800 border-purple-200";
-                if (isTrainee) roleBadgeStyles = "bg-slate-100 text-slate-600 border-slate-300";
+                let roleBadgeStyles =
+                  "bg-blue-50 text-blue-800 border-blue-200";
+                if (isLead)
+                  roleBadgeStyles =
+                    "bg-purple-50 text-purple-800 border-purple-200";
+                if (isTrainee)
+                  roleBadgeStyles =
+                    "bg-slate-100 text-slate-600 border-slate-300";
 
                 return (
                   <div
@@ -649,7 +743,9 @@ export default async function InspectorWorkspacePage({
                               : "text-slate-400"
                           }`}
                         >
-                          {isRoutine ? `ROUTINE GMP • ${task.application.fileNumber}` : task.application.fileNumber}
+                          {isRoutine
+                            ? `ROUTINE GMP • ${task.application.fileNumber}`
+                            : task.application.fileNumber}
                         </span>
                         <div className="flex items-center gap-1.5">
                           {task.isLocked && !isRoutine && (
@@ -665,7 +761,6 @@ export default async function InspectorWorkspacePage({
                           </span>
                         </div>
                       </div>
-
                       <div>
                         <h3 className="text-sm font-bold text-slate-800 line-clamp-1">
                           {task.application.companyName}
@@ -683,7 +778,6 @@ export default async function InspectorWorkspacePage({
                         </p>
                       </div>
                     </div>
-
                     <div
                       className={`px-4 py-3 border-t rounded-b-lg flex justify-end gap-2 ${
                         isRoutine
@@ -693,7 +787,10 @@ export default async function InspectorWorkspacePage({
                     >
                       {isRoutine ? (
                         <Link
-                          href={task.routineWorkspaceHref || `/LocalInspectionReports/routine-workspace/${task.scheduleId}`}
+                          href={
+                            task.routineWorkspaceHref ||
+                            `/LocalInspectionReports/routine-workspace/${task.scheduleId}`
+                          }
                           className="w-full text-center text-xs font-semibold py-2 px-3 rounded bg-emerald-600 hover:bg-emerald-700 text-white transition-colors shadow-sm flex items-center justify-center gap-1.5"
                         >
                           <ClipboardList className="w-3.5 h-3.5" />
@@ -769,7 +866,6 @@ export default async function InspectorWorkspacePage({
                         Compliance Vetting
                       </span>
                     </div>
-
                     <div>
                       <h3 className="text-sm font-bold text-slate-800 line-clamp-1">
                         {vetTask.companyName}
@@ -779,7 +875,6 @@ export default async function InspectorWorkspacePage({
                       </p>
                     </div>
                   </div>
-
                   <div className="px-4 py-3 bg-emerald-50/50 border-t border-emerald-100 rounded-b-lg flex justify-end">
                     <Link
                       href={`/LocalInspectionReports/${vetTask.applicationId}?step=IRSD_STAFF_VETTING`}
